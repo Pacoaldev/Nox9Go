@@ -80,6 +80,70 @@ func TestChatCompletionsURL(t *testing.T) {
 	}
 }
 
+// A custom OpenAI-compatible node stores a base the operator copied from the
+// provider's docs, and those bases routinely carry the version behind a path
+// segment: "https://host/api/v1", "https://host/openai/v1", a vendor's
+// "https://host/api/paas/v4". Recognising only a single-segment version path
+// passed them through unchanged, so every request to such a node answered 404
+// because no route was ever appended.
+//
+// The rule is still shape-based and still only looks at the LAST segment: a
+// version followed by anything else names a route, and is left alone.
+func TestCustomNodeChatCompletionsURL(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"version behind a path segment gains the route", "https://api.example.com/api/v1", "https://api.example.com/api/v1/chat/completions"},
+		{"openai-prefixed version gains the route", "https://api.example.com/openai/v1", "https://api.example.com/openai/v1/chat/completions"},
+		{"vendor version path gains the route", "https://api.example.com/api/paas/v4", "https://api.example.com/api/paas/v4/chat/completions"},
+		{"nested version with a trailing slash", "https://api.example.com/api/v1/", "https://api.example.com/api/v1/chat/completions"},
+		{"no second version prefix is added", "https://api.example.com/api/v1", "https://api.example.com/api/v1/chat/completions"},
+		{"a version segment that is not last names a route", "https://api.example.com/api/v1/proxy", "https://api.example.com/api/v1/proxy"},
+		{"a full route is still left alone", "https://api.example.com/api/v1/chat/completions", "https://api.example.com/api/v1/chat/completions"},
+		{"a bare host still gains the v1 lane", "https://api.example.com", "https://api.example.com/v1/chat/completions"},
+		{"a single v1 prefix is still not doubled", "https://api.example.com/v1", "https://api.example.com/v1/chat/completions"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := customNodeChatCompletionsURL(tt.in); got != tt.want {
+				t.Errorf("customNodeChatCompletionsURL(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestGetProviderConfig_CustomNodeCompletesNestedVersionPath pins the wiring: a
+// node the gateway does not know from the catalogue and does not drive through a
+// dedicated executor gets the route appended behind a nested version segment.
+func TestGetProviderConfig_CustomNodeCompletesNestedVersionPath(t *testing.T) {
+	handler := NewChatHandler(nil)
+	cfg, err := handler.getProviderConfig("openai-compatible-chat-docs", &ConnectionData{BaseURL: "https://docs.example.com/api/v1"})
+	if err != nil {
+		t.Fatalf("getProviderConfig: %v", err)
+	}
+	if want := "https://docs.example.com/api/v1/chat/completions"; cfg.BaseURL != want {
+		t.Errorf("resolved BaseURL = %q, want %q", cfg.BaseURL, want)
+	}
+}
+
+// TestGetProviderConfig_NamedProviderKeepsNestedVersionPath is the regression
+// pin for the wider rule. The trae executor posts to "<base>/chat_sessions", so
+// a chat route appended behind its nested version path would land on a URL it
+// never serves. A catalogued provider's base URL is its own business.
+func TestGetProviderConfig_NamedProviderKeepsNestedVersionPath(t *testing.T) {
+	handler := NewChatHandler(nil)
+	const traeBase = "https://core-normal.trae.ai/api/remote/v1"
+	cfg, err := handler.getProviderConfig("trae", &ConnectionData{BaseURL: traeBase})
+	if err != nil {
+		t.Fatalf("getProviderConfig: %v", err)
+	}
+	if cfg.BaseURL != traeBase {
+		t.Errorf("resolved BaseURL = %q, want the stored base %q unchanged", cfg.BaseURL, traeBase)
+	}
+}
+
 // The dashboard writes a per-connection endpoint override into
 // providerSpecificData.baseUrl, while ConnectionData.BaseURL carries only the
 // top-level baseUrl key. Without hydration the override was parsed and thrown

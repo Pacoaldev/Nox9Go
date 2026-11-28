@@ -18,6 +18,7 @@ import (
 	"nox9go/proxy/internal/log"
 	"nox9go/proxy/internal/models"
 	"nox9go/proxy/internal/providers"
+	"nox9go/proxy/internal/proxy/executor"
 	internalproxy "nox9go/proxy/internal/proxy"
 	"nox9go/proxy/internal/proxy/oauth"
 	"nox9go/proxy/internal/translator"
@@ -649,6 +650,21 @@ func quotaCacheBlocked(provider, connectionID, model string) bool {
 	return false
 }
 
+// isCustomNodeProvider reports whether provider is a node the operator created
+// and the gateway therefore drives as a plain OpenAI-compatible endpoint: it is
+// neither in the provider catalogue nor served by a dedicated executor.
+//
+// The distinction decides how a base URL is completed to a request URL. A custom
+// node stores a base, so a version segment may sit behind other path segments
+// ("https://host/api/v1"). A catalogued provider or one with its own executor
+// owns its path construction, so nothing may be appended behind a nested path.
+func isCustomNodeProvider(provider string) bool {
+	if _, ok := providers.KnownProviders[provider]; ok {
+		return false
+	}
+	return executor.Get(provider) == nil
+}
+
 // GetProviderConfig returns the upstream configuration for a provider.
 func (h *ChatHandler) GetProviderConfig(provider string, connData *ConnectionData) (*providers.ProviderConfig, error) {
 	return h.getProviderConfig(provider, connData)
@@ -664,6 +680,9 @@ func (h *ChatHandler) getProviderConfig(provider string, connData *ConnectionDat
 		// no route, so the POST used to land on the server root. A URL that
 		// already names a route is passed through untouched.
 		baseURL := chatCompletionsURL(connData.BaseURL)
+		if isCustomNodeProvider(provider) {
+			baseURL = customNodeChatCompletionsURL(connData.BaseURL)
+		}
 		if cfg, ok := providers.KnownProviders[provider]; ok {
 			cloned := cfg
 			cloned.BaseURL = baseURL
@@ -686,7 +705,7 @@ func (h *ChatHandler) getProviderConfig(provider string, connData *ConnectionDat
 		}
 		if node != nil && nodeData != nil && nodeData.BaseURL != "" {
 			baseCfg = &providers.ProviderConfig{
-				BaseURL:    chatCompletionsURL(nodeData.BaseURL),
+				BaseURL:    customNodeChatCompletionsURL(nodeData.BaseURL),
 				AuthHeader: constants.HeaderAuthorization,
 				AuthScheme: constants.AuthSchemeBearer,
 			}
@@ -747,6 +766,27 @@ func (h *ChatHandler) getProviderConfig(provider string, connData *ConnectionDat
 // any segment beyond it is taken to be an endpoint the operator named, and is
 // left alone rather than having /v1 appended behind it.
 func chatCompletionsURL(baseURL string) string {
+	return chatCompletionsRoute(baseURL, false)
+}
+
+// customNodeChatCompletionsURL is chatCompletionsURL for a URL the operator typed
+// into a custom OpenAI-compatible node.
+//
+// Such a node is the one case where a version segment legitimately sits behind
+// other path segments — "https://host/api/v1", "https://host/openai/v1", a
+// vendor's "https://host/api/paas/v4" — because the operator is describing a
+// base, not a route. Only the last segment decides; a version segment followed
+// by anything else still names a route.
+//
+// The narrower behaviour of chatCompletionsURL is deliberate everywhere else: a
+// provider with a dedicated executor builds its own paths from the base URL
+// (trae posts to "<base>/chat_sessions"), so a chat route appended behind a
+// nested version path would land on a URL that provider never serves.
+func customNodeChatCompletionsURL(baseURL string) string {
+	return chatCompletionsRoute(baseURL, true)
+}
+
+func chatCompletionsRoute(baseURL string, acceptNestedVersion bool) string {
 	url := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if url == "" {
 		return baseURL
@@ -760,8 +800,8 @@ func chatCompletionsURL(baseURL string) string {
 		}
 	}
 	// Split off the scheme and authority, then decide from the path alone: no
-	// path at all, or only a version prefix, means nothing named an endpoint and
-	// the route is appended to the prefix that is there.
+	// path at all, or a trailing version prefix, means nothing named an endpoint
+	// and the route is appended to the prefix that is there.
 	_, rest, found := strings.Cut(url, "://")
 	if !found {
 		return url + "/v1/chat/completions"
@@ -773,6 +813,10 @@ func chatCompletionsURL(baseURL string) string {
 	case isVersionPrefix(trimmed):
 		// Already versioned ("https://host/v1"): the lane is the prefix plus the
 		// route, not a second prefix.
+		return url + "/chat/completions"
+	case acceptNestedVersion && isVersionSuffixedPath(trimmed):
+		// A custom node's "https://host/api/v1": the version is there, the route
+		// is not, and only the route is missing.
 		return url + "/chat/completions"
 	default:
 		// A path carrying a segment beyond the prefix names an endpoint the
@@ -791,6 +835,24 @@ func isVersionPrefix(segment string) bool {
 	}
 	digits, _ := strings.CutSuffix(rest, "beta")
 	return isDigits(digits)
+}
+
+// isVersionSuffixedPath reports whether the LAST segment of a multi-segment path
+// is only a version prefix, as in "/api/v1", "/openai/v1", or a vendor's
+// "/api/paas/v4".
+//
+// The distinction the caller needs is whether the operator named an endpoint or
+// a version: a trailing version segment still names no route, so the route is
+// appended behind it. A path whose version segment is not the last one does name
+// a route ("/api/v1/proxy") and is left alone. A custom node stored as
+// "https://host/api/v1" used to be passed through unchanged and answered 404 on
+// every request, because only a single-segment version path was recognised.
+func isVersionSuffixedPath(path string) bool {
+	idx := strings.LastIndex(path, "/")
+	if idx <= 0 || idx == len(path)-1 {
+		return false
+	}
+	return isVersionPrefix(path[idx+1:])
 }
 
 // isDigits reports whether s is non-empty and every character is an ASCII digit.
