@@ -63,6 +63,12 @@ func mediaTargetURL(providerCfg *providers.ProviderConfig, connData *chat.Connec
 			return providerCfg.SystemoneURL
 		}
 		return strings.TrimSuffix(baseURL, "/v1") + "/v1/systemone"
+	case "/v1/search":
+		// Brave and Exa serve the search route as their base URL, so the generic
+		// join below would ask for "<search route>/v1/search".
+		if !hasCustomBaseURL && providerCfg.SearchURL != "" {
+			return providerCfg.SearchURL
+		}
 	}
 	// web/fetch is deliberately NOT handled here: its registry FetchURL is
 	// applied by the caller after this function, on both the single-model and

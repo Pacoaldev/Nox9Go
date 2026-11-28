@@ -8,6 +8,13 @@ import (
 )
 
 // ProviderConfig describes how to reach an upstream provider.
+// SearchParam maps one field of the gateway's /v1/search request body onto the
+// query-parameter name the provider's search API expects.
+type SearchParam struct {
+	Body  string // field name in the client body
+	Query string // query-parameter name upstream
+}
+
 type ProviderConfig struct {
 	BaseURL       string
 	AuthHeader    string            // "Authorization" or "x-api-key"
@@ -24,6 +31,12 @@ type ProviderConfig struct {
 	SystemoneURL  string            // override /systemone endpoint (System One structured evaluation)
 	FetchURL      string            // override /web/fetch endpoint (Jina, Firecrawl, etc.)
 	FetchMethod   string            // HTTP method for fetch: GET or POST (default POST)
+	SearchURL     string            // override /v1/search endpoint (Brave, Exa)
+	SearchMethod  string            // HTTP method for search: GET or POST (default POST)
+	// SearchQueryParams maps fields of the gateway's /v1/search body onto the
+	// query-parameter names a GET search expects. Order is kept, so the encoded
+	// URL is deterministic.
+	SearchQueryParams []SearchParam
 	UsageURL      string            // override /usage endpoint (quota tracker)
 
 	// UpstreamIsAnthropic marks an entry whose upstream speaks Anthropic Messages while
@@ -1015,6 +1028,16 @@ var KnownProviders = map[string]ProviderConfig{
 		BaseURL:    "https://api.search.brave.com/res/v1/web/search",
 		AuthHeader: "X-Subscription-Token",
 		AuthScheme: "raw",
+		// Brave answers 422 to the gateway's JSON body: the term it requires is
+		// the `q` URL parameter, so the search is a GET with no body at all.
+		SearchURL:    "https://api.search.brave.com/res/v1/web/search",
+		SearchMethod: "GET",
+		SearchQueryParams: []SearchParam{
+			{Body: "query", Query: "q"},
+			{Body: "max_results", Query: "count"},
+			{Body: "country", Query: "country"},
+			{Body: "language", Query: "search_lang"},
+		},
 	},
 	"cartesia": {
 		BaseURL:    "https://api.cartesia.ai/tts/bytes",
@@ -1027,6 +1050,8 @@ var KnownProviders = map[string]ProviderConfig{
 		BaseURL:    "https://api.exa.ai/search",
 		AuthHeader: "x-api-key",
 		AuthScheme: "raw",
+		// Exa's search route is its base URL, not `<base>/v1/search`.
+		SearchURL: "https://api.exa.ai/search",
 	},
 	"huggingface": {
 		BaseURL:    "https://api-inference.huggingface.co/models",

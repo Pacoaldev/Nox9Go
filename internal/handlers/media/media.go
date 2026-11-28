@@ -896,6 +896,7 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 					}
 				}
 			}
+			targetURL, method, finalBody = searchRequestTarget(providerCfg, endpoint, targetURL, method, finalBody)
 			req, err := http.NewRequestWithContext(r.Context(), method, targetURL, bytes.NewReader(finalBody))
 			if err != nil {
 				lastErr = err.Error()
@@ -1134,6 +1135,7 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 			}
 		}
 	}
+	targetURL, method, finalBody = searchRequestTarget(providerCfg, endpoint, targetURL, method, finalBody)
 	log.Info("media", "forwarding to targetURL", "targetURL", targetURL, "method", method, "model", modelInfo.Model)
 	req, err := http.NewRequestWithContext(r.Context(), method, targetURL, bytes.NewReader(finalBody))
 	if err != nil {
