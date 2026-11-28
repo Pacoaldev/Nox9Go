@@ -91,7 +91,10 @@ func (h *ChatHandler) LogFailure(
 	if isClientCanceled(ctx, err) {
 		statusCode = StatusClientClosedRequest
 	}
-	message := extractErrorText([]byte(err.Error()))
+	// The persisted row is a surface too: a redirect refusal arrives wrapped in a
+	// *url.Error carrying the target URL, so the text is redacted before it is
+	// stored, exactly as the 502 body and the log line are.
+	message := extractErrorText([]byte(handlerutil.SanitizedUpstreamError(err)))
 	if message == "" {
 		var upstreamErr *upstreamError
 		if errors.As(err, &upstreamErr) {

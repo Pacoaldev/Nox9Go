@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/sync/singleflight"
 
+	"nox9go/proxy/internal/handlerutil"
 	"nox9go/proxy/internal/handlers/shared"
 	"nox9go/proxy/internal/log"
 	"nox9go/proxy/internal/models"
@@ -321,7 +322,7 @@ func (h *ChatHandler) fetchKiroLiveCatalog(ctx context.Context, conn *models.Pro
 
 	resp, err := h.Client.Do(req)
 	if err != nil {
-		log.Warn("models", "kiro catalog fetch failed", "conn", conn.ID, "error", err)
+		log.Warn("models", "kiro catalog fetch failed", "conn", conn.ID, "error", handlerutil.SanitizedUpstreamError(err))
 		return nil
 	}
 	defer resp.Body.Close()
@@ -428,7 +429,7 @@ func (h *ChatHandler) fetchGrokCLILiveCatalog(ctx context.Context, conn *models.
 
 	resp, err := h.Client.Do(req)
 	if err != nil {
-		log.Warn("models", "grok-cli catalog fetch failed", "conn", conn.ID, "error", err)
+		log.Warn("models", "grok-cli catalog fetch failed", "conn", conn.ID, "error", handlerutil.SanitizedUpstreamError(err))
 		return nil
 	}
 	defer resp.Body.Close()
@@ -488,7 +489,7 @@ func (h *ChatHandler) fetchCompatibleNodeModels(ctx context.Context, conn *model
 	}
 	resp, err := h.Client.Do(req)
 	if err != nil {
-		log.Warn("models", "compatible node catalog fetch failed", "conn", conn.ID, "error", err)
+		log.Warn("models", "compatible node catalog fetch failed", "conn", conn.ID, "error", handlerutil.SanitizedUpstreamError(err))
 		return nil
 	}
 	defer resp.Body.Close()

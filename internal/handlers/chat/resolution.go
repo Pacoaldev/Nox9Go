@@ -61,7 +61,10 @@ func NewChatHandler(repo *db.Repo, ts ...*shared.TokenSaverConfig) *ChatHandler 
 		Repo: repo,
 		Client: &http.Client{
 			Transport: transport,
-			Timeout:   0, // no timeout for streaming support
+			// Timeout stays 0; SafeRedirectPolicy bounds what a redirect may
+			// do with the provider credential instead.
+			CheckRedirect: proxy.SafeRedirectPolicy,
+			Timeout:       0, // no timeout for streaming support
 		},
 		TokenSaver:    cfg,
 		SemanticCache: sc,

@@ -214,5 +214,5 @@ func (h *ChatHandler) handleResponsesSingleModel(ctx context.Context, w http.Res
 		cw.Write(ue.Body)
 		return
 	}
-	handlerutil.WriteJSONError(cw, http.StatusBadGateway, fmt.Sprintf("upstream error: %v", result))
+	handlerutil.WriteJSONError(cw, http.StatusBadGateway, fmt.Sprintf("upstream error: %s", handlerutil.SanitizedUpstreamError(result)))
 }

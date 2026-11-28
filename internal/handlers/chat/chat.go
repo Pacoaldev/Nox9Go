@@ -259,7 +259,7 @@ func (h *ChatHandler) handleSingleModel(ctx context.Context, w http.ResponseWrit
 			cw.Write(ue.Body)
 			return
 		}
-		handlerutil.WriteJSONError(cw, http.StatusBadGateway, fmt.Sprintf("upstream error: %v", result))
+		handlerutil.WriteJSONError(cw, http.StatusBadGateway, fmt.Sprintf("upstream error: %s", handlerutil.SanitizedUpstreamError(result)))
 	}
 }
 
@@ -424,7 +424,7 @@ func (h *ChatHandler) handleMessagesSingleModel(ctx context.Context, w http.Resp
 			cw.Write(ue.Body)
 			return
 		}
-		handlerutil.WriteJSONError(cw, http.StatusBadGateway, fmt.Sprintf("upstream error: %v", result))
+		handlerutil.WriteJSONError(cw, http.StatusBadGateway, fmt.Sprintf("upstream error: %s", handlerutil.SanitizedUpstreamError(result)))
 	}
 }
 
@@ -877,7 +877,7 @@ func (h *ChatHandler) HandleAudioVoices(w http.ResponseWriter, r *http.Request) 
 
 	resp, err := h.Client.Do(req)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("upstream error: %v", err))
+		handlerutil.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("upstream error: %s", handlerutil.SanitizedUpstreamError(err)))
 		return
 	}
 	defer resp.Body.Close()

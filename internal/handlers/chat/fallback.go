@@ -1233,14 +1233,14 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	} else {
 		log.Warn("fallback", "upstream failed", append([]any{
 			"provider", provider, "model", model,
-			"status", statusCode, "error", fwdErr,
+			"status", statusCode, "error", handlerutil.SanitizedUpstreamError(fwdErr),
 		}, identity...)...)
 		if errors.As(fwdErr, &ue) {
 			if !isOpencodeFreeTierRefusal(provider, ue) {
 				h.recordProviderObservation(ctx, provider, model, ue.StatusCode, ue.Body, ue.Header)
 			}
 		} else if errors.Is(fwdErr, context.DeadlineExceeded) {
-			h.recordProviderObservation(ctx, provider, model, http.StatusGatewayTimeout, []byte(fwdErr.Error()), nil)
+			h.recordProviderObservation(ctx, provider, model, http.StatusGatewayTimeout, []byte(handlerutil.SanitizedUpstreamError(fwdErr)), nil)
 		}
 	}
 
