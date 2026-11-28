@@ -1,19 +1,19 @@
 {
-  "latestVersion": "1.1.7",
-  "downloadUrl": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.7/nox9go-windows-amd64.exe",
+  "latestVersion": "1.1.8",
+  "downloadUrl": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.8/nox9go-windows-amd64.exe",
   "downloadUrls": {
-    "windows_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.7/nox9go-windows-amd64.exe",
-    "linux_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.7/nox9go-linux-amd64",
-    "linux_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.7/nox9go-linux-arm64",
-    "darwin_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.7/nox9go-darwin-amd64",
-    "darwin_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.7/nox9go-darwin-arm64"
+    "windows_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.8/nox9go-windows-amd64.exe",
+    "linux_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.8/nox9go-linux-amd64",
+    "linux_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.8/nox9go-linux-arm64",
+    "darwin_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.8/nox9go-darwin-amd64",
+    "darwin_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.8/nox9go-darwin-arm64"
   },
   "sha256": {
-    "windows_amd64": "b3ff182da0ff6ce67d745e3e1032d99dfb1b1f5d9cb885691c07de46fed1b179",
-    "linux_amd64": "f5e40535d352d06c5903666149fb19b2f62ab4e2d515381b7e306eabe8bb0b65",
-    "linux_arm64": "80363eaa4305361dc6fb5f9770a56e2f6328c9da2ce09d058541cd10fddc0dad",
-    "darwin_amd64": "a014063304625cfded984527db7f9630f6aab8170dc833e11713015a24896dfb",
-    "darwin_arm64": "7b75aa849bd098217700a7907f4879b3626694e8d285f88f19f33d4645661fac"
+    "windows_amd64": "b60469e932f4f668abdeeb46c5b99531635ce73091e729a7bb7dd62baf662566",
+    "linux_amd64": "954d055c7fdd4202ae96eb9547d3616df2b7d3ec154407b1e7abdf576ad16ea2",
+    "linux_arm64": "08e132a70abb615d77c3bb5a482bc3b11fb32556b9af2ffe6222a3e219587de3",
+    "darwin_amd64": "ac9ee0b7243a97dd9203342cc021723474b20dad89eb37c7f275eaa226b6f200",
+    "darwin_arm64": "10e83ac57e69eee4b8b66bd661b547542367f4a882944d8442933ff31203b787"
   },
-  "releaseNotes": "NOX9GO v1.1.7 — FastRouter recurring free-tier provider; Fluence API-key provider; configurable combo member timeouts and provider capacity rps/tpd; Pi & Gentle Shell full-catalog sync; pausable Telegram channel, Herdr blocker relay, and Zed envelope unwrap."
+  "releaseNotes": "NOX9GO v1.1.8 - one whole combo-flow panel per live combo; role-based routing profiles (slash-less pi-* aliases and the X-Nox-Role header); a combo can declare the context window it advertises; the inference client refuses redirects that would move a provider credential and never prints the key it protected; a custom OpenAI-compatible node whose base URL carries a version behind a path segment answers instead of 404ing; two stale frontend test pins realigned."
 }
