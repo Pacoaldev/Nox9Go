@@ -77,6 +77,8 @@ func ProvideRouter(repo *db.Repo, ts *handlers.TokenSaverConfig) (*chi.Mux, *cha
 	r.Use(middleware.MaxBodyByPath(middleware.DefaultMaxBodySize, middleware.MediaBodyLimitRules()))
 	r.Use(chiMiddleware.Recoverer)
 	r.Use(middleware.RequestLogger)
+	// A banned client address is refused before any handler reads its body.
+	r.Use(middleware.EnforceBlockedIP(repo))
 
 	engineChatH := handlers.SetupServerRouter(r, repo, ts)
 	return r, engineChatH

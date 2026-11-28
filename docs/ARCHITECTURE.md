@@ -49,7 +49,7 @@ The Go binary owns proxy routing, dashboard APIs, auth, persistence, OAuth, medi
 | `internal/providers/` | Provider catalog/configuration and model capabilities |
 | `internal/proxy/executor/` | Provider-specific upstream adapters and stream handling |
 | `internal/translator/` | OpenAI/Claude/Gemini request, response, and stream transformations |
-| `internal/middleware/` | Request IDs, body limits, logging/path normalization, API/dashboard/admin auth |
+| `internal/middleware/` | Request IDs, body limits, logging/path normalization, blocked-IP enforcement (`EnforceBlockedIP`), API/dashboard/admin auth |
 | `internal/db/` | SQLite connection, repository queries, WAL and optional Go-only leases |
 | `web/` | Svelte 5 + Vite + Tailwind dashboard |
 | `web/embed.go` | Embeds `web/dist` and serves the SPA with index fallback |
@@ -298,7 +298,7 @@ strings and no level at all; the Svelte dashboard is the only consumer.
 
 The in-memory usage tracker publishes active requests over SSE and seeds recent history from `usageHistory` once per process. SQLite usage history remains the durable source. Daily usage aggregation is process-local merge plus full-row upsert; concurrent independent writers can still overwrite one another's daily aggregate.
 
-Global middleware limits request bodies to 10 MiB, recovers panics, assigns request IDs, and emits structured request logs. `LOG_FILE` can redirect the standard logger to an append-only file.
+Global middleware limits request bodies to 10 MiB, recovers panics, assigns request IDs, refuses a banned client address (`middleware.EnforceBlockedIP`, `403`), and emits structured request logs. `LOG_FILE` can redirect the standard logger to an append-only file.
 
 ## Build, test, and release contract
 

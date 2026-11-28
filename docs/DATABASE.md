@@ -181,7 +181,7 @@ CREATE TABLE kv (
 );
 ```
 
-Important scopes include `modelAliases`, `customModels`, `pricing`, `mitmAlias`, and `disabledModels`. Legacy `modelLock` and `providerHealth` data may also be present. `customModels` is a list encoded in the `value` JSON with a compound key; other scopes commonly use `value` as a JSON string.
+Important scopes include `modelAliases`, `customModels`, `pricing`, `mitmAlias`, `disabledModels`, and `blocked_ips` (one key per banned client address, canonicalized with `netip`, whose value is the JSON `{ip, country, reason, blockedAt}` record). Legacy `modelLock` and `providerHealth` data may also be present. `customModels` is a list encoded in the `value` JSON with a compound key; other scopes commonly use `value` as a JSON string.
 
 ### `usageHistory`
 

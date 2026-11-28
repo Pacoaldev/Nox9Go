@@ -371,6 +371,11 @@ func SetupDashboardRoutesWithTelegram(r chi.Router, repo *db.Repo, chatH *chat.C
 	r.Put("/api/models/alias", dashH.HandleSetModelAlias)
 	r.Delete("/api/models/alias", dashH.HandleDeleteModelAlias)
 
+	// Blocked IPs: the operator's own denylist. Enforcement lives in
+	// middleware.EnforceBlockedIP, mounted once on the router.
+	r.Get("/api/blocked-ips", dashH.HandleGetBlockedIPs)
+	r.Post("/api/blocked-ips", dashH.HandleBlockIP)
+	r.Delete("/api/blocked-ips", dashH.HandleUnblockIP)
 	r.Get("/api/settings", dashH.HandleGetSettings)
 	r.Put("/api/settings", dashH.HandleUpdateSettings)
 	r.Patch("/api/settings", dashH.HandleUpdateSettings)
