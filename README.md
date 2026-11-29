@@ -538,7 +538,7 @@ El proyecto publica dos binarios con funciones distintas:
 | `nox9go` | El gateway: el servidor compatible con OpenAI y Anthropic, la CLI y el panel embebido. Es el que se ejecuta en todas las plataformas. | Linux, macOS, Windows |
 | `nox9go-tray` | Un icono en la bandeja del sistema de Windows que arranca y para el gateway, y abre el panel. No sirve peticiones por sí mismo: habla con `nox9go`. | Solo Windows |
 
-`make build` produce el primero y `make tray` el segundo. En Windows puedes usar `scripts/start-nox9go.ps1` para arrancar gateway y bandeja juntos y abrir el panel; en Linux y macOS no hay bandeja y el gateway se gestiona con `nox9go start` / `status` / `stop` o con `nox9go service install`.
+`make build` produce el primero y `make tray` el segundo. En Windows puedes usar `scripts/start-nox9go.ps1` para arrancar gateway y bandeja juntos y abrir el panel, o `scripts/build-nox9go.ps1` para un menú que detiene, compila el frontend y los binarios con la `VERSION` embebida, y arranca — sin escribir los cuatro comandos a mano; en Linux y macOS no hay bandeja y el gateway se gestiona con `nox9go start` / `status` / `stop` o con `nox9go service install`.
 
 ---
 
