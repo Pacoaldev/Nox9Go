@@ -202,6 +202,22 @@ netsh advfirewall firewall add rule name="NOX9GO gateway 20130" dir=in action=al
 
 [PhoneBox](https://github.com/ersinkoc/phonebox) convierte un teléfono viejo en el panel del escritorio: control deck, sesiones de Claude Code/Codex, cuotas, GitHub. Lo que no sabe es qué está pasando en el gateway, así que el repo trae el puente y la tarjeta. **El panel no es una función del gateway: sin PhoneBox instalado no se ve nada.** El gateway corre solo, sin mirar si hay un teléfono del otro lado.
 
+<img src="assets/screenshots/16PhoneBox-gateway.png" alt="Tarjeta de NOX9GO en PhoneBox: requests del día, tokens de entrada y salida, estado de la base y del túnel, y el combo activo con cada miembro y su latencia" width="480"/>
+
+<details>
+<summary>Más capturas del panel (4)</summary>
+<table>
+  <tr>
+    <td align="center"><b>Control deck</b><br><img src="assets/screenshots/12PhoneBox-home.png" alt="Control deck de PhoneBox con reloj, clima, media y uso de CPU, GPU, RAM y red" width="440"/></td>
+    <td align="center"><b>Sesiones y GitHub</b><br><img src="assets/screenshots/13PhoneBox-sessions.png" alt="Sesiones de agentes y pull requests de GitHub en PhoneBox" width="440"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>CPU, GPU, memoria y red</b><br><img src="assets/screenshots/14PhoneBox-comp.png" alt="Detalle de CPU, GPU, memoria y red en PhoneBox" width="440"/></td>
+    <td align="center"><b>Accesos directos</b><br><img src="assets/screenshots/15PhoneBox-dock.png" alt="Accesos directos del teléfono: terminal, archivos, VS Code, navegador y controles del sistema" width="440"/></td>
+  </tr>
+</table>
+</details>
+
 #### Qué hay que tener instalado
 
 | Pieza | Dónde | Para qué | Cómo se comprueba |
