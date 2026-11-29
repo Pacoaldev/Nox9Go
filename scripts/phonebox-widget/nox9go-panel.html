@@ -81,12 +81,12 @@
     flex: none;
   }
   .brand {
-    font-size: 10.5px;
+    font-size: 12.5px;
     font-weight: 700;
     letter-spacing: 0.14em;
     color: var(--accent);
   }
-  .pills { display: flex; gap: 5px; font-size: 9.5px; }
+  .pills { display: flex; gap: 5px; font-size: 11px; }
   .pill {
     padding: 1px 6px;
     border-radius: 999px;
@@ -145,16 +145,16 @@
   .tokens { display: flex; gap: 12px; }
   .card[data-size="full"] .tokens > div { align-items: flex-start; }
   .tokens > div { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
-  .tokens .num { font-size: 14px; font-family: ui-monospace, "JetBrains Mono", monospace; }
+  .tokens .num { font-size: 17px; font-family: ui-monospace, "JetBrains Mono", monospace; }
   .label {
-    font-size: 9px;
+    font-size: 10.5px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--muted);
     white-space: nowrap;
   }
   .inflight {
-    font-size: 9.5px;
+    font-size: 11px;
     font-family: ui-monospace, "JetBrains Mono", monospace;
     color: var(--muted);
     text-align: right;
@@ -181,14 +181,14 @@
     flex: none;
   }
   .combo {
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .flow-meta {
-    font-size: 9.5px;
+    font-size: 11px;
     font-family: ui-monospace, "JetBrains Mono", monospace;
     color: var(--muted);
     white-space: nowrap;
@@ -210,14 +210,14 @@
     padding: 2px 7px;
     border-radius: 7px;
     background: var(--surface);
-    font-size: 10.5px;
+    font-size: 12.5px;
   }
   .members .who { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
-  .members .who .provider { color: var(--accent); font-family: ui-monospace, monospace; font-size: 9.5px; }
+  .members .who .provider { color: var(--accent); font-family: ui-monospace, monospace; font-size: 11px; }
   .members .who .model { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .members .state {
     font-family: ui-monospace, monospace;
-    font-size: 9.5px;
+    font-size: 11px;
     color: var(--muted);
     white-space: nowrap;
   }
@@ -235,7 +235,7 @@
     gap: 8px;
     padding-top: 6px;
     border-top: 1px solid var(--line);
-    font-size: 9.5px;
+    font-size: 11px;
     color: var(--muted);
     font-family: ui-monospace, monospace;
     white-space: nowrap;
@@ -263,10 +263,14 @@
     const height = card.clientHeight
     card.style.setProperty('--card-h', height + 'px')
     card.dataset.size = height < 108 ? 'tiny' : height < 176 ? 'small' : 'full'
+    // Rows are dropped from the end until the list stops clipping, measured from
+    // the real layout: the old form divided the card height by a hard-coded 19px
+    // row, so raising the font size left the last row cut in half.
     const list = el('members')
-    const room = Math.max(0, Math.floor((height - 132) / 19))
-    for (const row of list.children) {
-      row.style.display = [...list.children].indexOf(row) < room ? '' : 'none'
+    for (const row of list.children) row.style.display = ''
+    let keep = list.children.length
+    while (keep > 0 && list.scrollHeight > list.clientHeight + 1) {
+      list.children[--keep].style.display = 'none'
     }
   }
 
@@ -318,7 +322,9 @@
     const members = flow.members || []
     const shown = members.filter((row) => row.status !== 'unused')
       .concat(members.filter((row) => row.status === 'unused'))
-      .slice(0, 6)
+      // Rendered, not capped: fit() drops what the card cannot hold, so a taller
+      // card now shows more members instead of leaving the space empty.
+      .slice(0, 12)
     el('members').innerHTML = shown.map((row) => {
       const state = row.status === 'trying' ? 'trying'
         : row.status === 'answered' ? seconds(row.latencyMs) || 'answered'
