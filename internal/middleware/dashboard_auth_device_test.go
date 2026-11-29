@@ -129,7 +129,9 @@ func TestRequireDashboardAuthDeviceToken(t *testing.T) {
 	t.Run("reads every panel route it is allowlisted for", func(t *testing.T) {
 		for _, path := range []string{
 			"/api/dashboard/status",
+			"/api/dashboard/alerts",
 			"/api/connections",
+			"/api/combos",
 			"/api/usage/providers",
 			"/api/usage/stream",
 		} {
@@ -148,7 +150,9 @@ func TestRequireDashboardAuthDeviceToken(t *testing.T) {
 	t.Run("reads every panel route with the device cookie", func(t *testing.T) {
 		for _, path := range []string{
 			"/api/dashboard/status",
+			"/api/dashboard/alerts",
 			"/api/connections",
+			"/api/combos",
 			"/api/usage/providers",
 			"/api/usage/stream",
 		} {

@@ -100,12 +100,17 @@ var storageMaintenancePaths = map[string]bool{
 // may read. It is an allowlist on purpose: the gate fails closed, so a route
 // added tomorrow is admin-only until someone decides it belongs to a phone.
 //
-// These four are what the phone panel draws: the status snapshot, the connection
-// list (to name what is offline), the provider quota table, and the SSE usage
-// stream, which the SPA reads with fetch() and therefore with a header.
+// These six are what a phone shows: the status snapshot, the alert list the
+// dashboard bell draws (a phone can only notify about what it can read), the
+// connection list (to name what is offline), the combo definitions a live flow is
+// drawn from, the provider quota table, and the SSE usage stream, which the SPA
+// reads with fetch() and therefore with a header. The combo list carries names
+// and model ids — configuration, never a credential.
 var deviceTokenReadPaths = map[string]bool{
 	"/api/dashboard/status": true,
+	"/api/dashboard/alerts": true,
 	"/api/connections":      true,
+	"/api/combos":           true,
 	"/api/usage/providers":  true,
 	"/api/usage/stream":     true,
 }

@@ -58,7 +58,7 @@ func TestDeviceTokenScope(t *testing.T) {
 	device := WithHeader(auth.DeviceTokenHeader, token)
 
 	t.Run("reads the panel routes", func(t *testing.T) {
-		for _, path := range []string{"/api/dashboard/status", "/api/connections", "/api/usage/providers"} {
+		for _, path := range []string{"/api/dashboard/status", "/api/dashboard/alerts", "/api/connections", "/api/combos", "/api/usage/providers"} {
 			if res := env.Do(t, http.MethodGet, path, nil, WithoutAPIKey(), device); res.Status != http.StatusOK {
 				t.Errorf("GET %s with a device token = %d, want 200: %s", path, res.Status, truncate(res.Body))
 			}
@@ -71,11 +71,9 @@ func TestDeviceTokenScope(t *testing.T) {
 	t.Run("is refused outside the allowlist", func(t *testing.T) {
 		for _, path := range []string{
 			"/api/keys",
-			"/api/combos",
 			"/api/device-tokens",
 			"/api/settings",
 			"/api/usage/stats",
-			"/api/dashboard/alerts",
 		} {
 			if res := env.Do(t, http.MethodGet, path, nil, WithoutAPIKey(), device); res.Status != http.StatusForbidden {
 				t.Errorf("GET %s with a device token = %d, want 403", path, res.Status)
