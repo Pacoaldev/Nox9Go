@@ -198,6 +198,70 @@ En Windows el puerto tiene que estar permitido en el firewall para el perfil pri
 netsh advfirewall firewall add rule name="NOX9GO gateway 20130" dir=in action=allow protocol=TCP localport=20130 profile=private
 ```
 
+### Panel en PhoneBox
+
+[PhoneBox](https://github.com/ersinkoc/phonebox) convierte un teléfono viejo en el panel del escritorio: control deck, sesiones de Claude Code/Codex, cuotas, GitHub. Lo que no sabe es qué está pasando en el gateway, así que el repo trae el puente y la tarjeta. **El panel no es una función del gateway: sin PhoneBox instalado no se ve nada.** El gateway corre solo, sin mirar si hay un teléfono del otro lado.
+
+#### Qué hay que tener instalado
+
+| Pieza | Dónde | Para qué | Cómo se comprueba |
+| :--- | :--- | :--- | :--- |
+| PhoneBox | en la PC | el agente recibe los datos y sirve la página al teléfono | `Invoke-WebRequest http://127.0.0.1:8765/api/push -UseBasicParsing` responde 200 |
+| App de PhoneBox | en el teléfono | dibuja los widgets, emparejada al agente de la PC | el teléfono abre la página del agente |
+| `bun` 1.4.x | en la PC | corre el puente | `bun --version` |
+| NOX9GO corriendo | en la PC | el puente lee su API | `/api/health` responde 200 |
+
+El agente escucha en `127.0.0.1:8765`: es de la PC, no se expone a la red. Si no está, el puente no puede empujar nada y el panel queda vacío — por eso `start-nox9go.ps1` avisa y no lo arranca cuando el agente no contesta.
+
+#### 1. Emparejar un teléfono
+
+En **Panel → Phone panel**, creá un token de dispositivo y copialo. Ese token es la credencial del puente: lee sólo estado, alertas, conexiones, combos y cuota, nunca una clave de proveedor. Si preferís no emparejar nada, el puente también acepta `NOX9GO_CLI_TOKEN`.
+
+#### 2. Correr el puente
+
+```powershell
+$env:NOX9GO_DEVICE_TOKEN = "n9d_..."
+bun scripts/phonebox-push.mjs
+```
+
+Con `NOX9GO_DEVICE_TOKEN` en el entorno (o `NOX9GO_CLI_TOKEN`), `scripts/start-nox9go.ps1` lo arranca solo con el gateway: sin ventana, con el log en `%LOCALAPPDATA%\nox9go-phonebox.log`, y sin duplicarlo si ya está corriendo. Si falta el token, si bun no está en el PATH o si el agente de PhoneBox no responde, lo dice en pantalla en vez de fallar en silencio.
+
+#### 3. La tarjeta (recomendado)
+
+En PhoneBox agregá un widget **Custom HTML**, pegá el contenido completo de `scripts/phonebox-widget/nox9go-panel.html` y dale **12 × 4** celdas con el tirador de la esquina. Dibuja todo de una vez: estado y túnel, `753 REQUESTS TODAY`, tokens in/out, el combo en uso con sus miembros y la latencia de cada uno, los avisos y las conexiones que necesitan atención. Se adapta a lo que mida: si lo achicás, esconde secciones enteras en vez de recortar etiquetas a la mitad; en 4 × 2 quedan el número, los tokens y las alertas.
+
+El botón **Import** de PhoneBox sirve para páginas exportadas por PhoneBox (su formato interno), no para diseño propio: para esto se usa el widget, no la importación.
+
+#### O cinco valores sueltos
+
+Si preferís cinco cajas separadas, poné un widget **Pushed value** por clave:
+
+| Clave | Qué muestra |
+| :--- | :--- |
+| `nox9go.health` | gateway, base de datos y túnel |
+| `nox9go.today` | peticiones y tokens desde medianoche |
+| `nox9go.requests` | peticiones en vuelo ahora, y el último proveedor que falló |
+| `nox9go.flow` | el combo en uso, sus miembros y la latencia de cada uno |
+| `nox9go.connections` | las conexiones que necesitan atención |
+
+La tarjeta usa además `nox9go.panel`, que trae lo mismo ya armado para el widget Custom HTML.
+
+#### Avisos de la campanita
+
+El puente también lee `GET /api/dashboard/alerts` y manda un `POST /api/notify` a PhoneBox por cada alerta nueva: un error o un lock de un proveedor llega al teléfono como toast con vibración, con el modelo y el código de estado. Cada alerta se avisa una sola vez (`timestamp` forma parte de su identidad), las que ya estaban abiertas cuando el puente arranca no se avisan —un gateway con 126 conexiones en error despertaría el teléfono en cada reinicio— y `NOTIFY_ALERTS=0` apaga los avisos sin apagar el panel. Para comprobar que llegan: `bun scripts/phonebox-push.mjs --notify-test`.
+
+#### Ajustes
+
+| Variable | Por defecto | Para qué |
+| :--- | :--- | :--- |
+| `NOX9GO_URL` | `http://127.0.0.1:20130` | base del dashboard |
+| `PHONEBOX_URL` | `http://127.0.0.1:8765` | base del agente |
+| `PUSH_INTERVAL` | `15` | segundos entre empujes de totales |
+| `STALE_TTL` | `90` | segundos que un valor sobrevive sin refresco |
+| `NOTIFY_ALERTS` | `1` | `0` apaga los avisos |
+
+Los valores caducan solos: si el puente se cae, el panel muestra un hueco en vez de un número viejo que parece vivo. Las peticiones en vuelo llegan por el stream SSE, no por el sondeo, así que cambian en el momento.
+
 ### Canal de Telegram
 
 Puedes manejar el gateway desde tu propio chat de Telegram: las sesiones conversan a través de `/v1/chat/completions` de esta misma instancia, así que el bot es un cliente del gateway que corre debajo, no una segunda implementación.

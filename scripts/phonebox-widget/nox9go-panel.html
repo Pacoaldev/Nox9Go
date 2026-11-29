@@ -1,0 +1,359 @@
+<!--
+  NOX9GO for PhoneBox — paste this whole file into a Custom HTML widget, then
+  give the widget 12 x 4 cells in the layout editor (6 x 4 upright).
+
+  Data: scripts/phonebox-push.mjs pushes one key, `nox9go.panel`, carrying
+  health, today's totals, the live combo flow and the connections that need
+  attention.
+
+  The card measures itself and drops sections that do not fit instead of
+  clipping them: a 12 x 4 cell widget shows everything, a 4 x 2 one shows the
+  header and the totals and looks deliberate rather than broken.
+-->
+<div id="nox9go" class="card" data-size="full">
+  <header>
+    <span class="brand">NOX9GO</span>
+    <span class="pills" id="pills"></span>
+  </header>
+
+  <div class="body">
+  <section class="totals">
+    <div class="figure">
+      <span class="value" id="requests">—</span>
+      <span class="label">requests today</span>
+    </div>
+    <div class="tokens">
+      <div><span class="num" id="tokens-in">—</span><span class="label">in</span></div>
+      <div><span class="num" id="tokens-out">—</span><span class="label">out</span></div>
+    </div>
+    <div class="inflight" id="inflight"></div>
+  </section>
+
+  <section class="flow">
+    <div class="flow-head">
+      <span class="combo" id="combo">no combo in use</span>
+      <span class="flow-meta" id="flow-meta"></span>
+    </div>
+    <ul class="members" id="members"></ul>
+  </section>
+
+  <footer id="connections"></footer>
+  </div>
+</div>
+
+<style>
+  :root {
+    --ink: #e9e9ef;
+    --muted: #8d8f9c;
+    --line: rgba(255, 255, 255, 0.08);
+    --surface: rgba(255, 255, 255, 0.035);
+    --accent: #ff5c35;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; }
+  body {
+    font-family: Inter, "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  .card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    overflow: hidden;
+  }
+  /* Sections the widget has no room for are removed, never clipped. */
+  .card[data-size="tiny"] .flow,
+  .card[data-size="tiny"] footer { display: none; }
+  .card[data-size="small"] .flow { display: none; }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex: none;
+  }
+  .brand {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--accent);
+  }
+  .pills { display: flex; gap: 5px; font-size: 9.5px; }
+  .pill {
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--muted);
+    font-family: ui-monospace, "JetBrains Mono", monospace;
+    white-space: nowrap;
+  }
+  .pill.ok { color: var(--ok); border-color: rgba(74, 222, 128, 0.35); }
+  .pill.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); }
+  .pill.bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.35); }
+
+  /* One column in a small widget, two in a wide one: a single stretched row
+     across twelve cells left the numbers floating with nothing between them. */
+  .body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr auto;
+    gap: 8px;
+    overflow: hidden;
+  }
+  .card[data-size="full"] .body {
+    grid-template-columns: minmax(120px, 0.72fr) 1.28fr;
+    grid-template-rows: 1fr auto;
+    column-gap: 14px;
+  }
+  .card[data-size="full"] .totals {
+    /* Top-aligned, not centred: the big number sits level with the combo name
+       instead of floating in the middle of a column the right side does not use. */
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .card[data-size="full"] footer { grid-column: 1 / -1; }
+
+  .totals {
+    flex: none;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+  }
+  .figure { display: flex; flex-direction: column; line-height: 1.05; }
+  .figure .value {
+    /* Grows with the widget, so a short one is not a stamp in a big field. */
+    font-size: clamp(20px, calc(var(--card-h, 120px) * 0.26), 40px);
+    font-weight: 600;
+    font-family: ui-monospace, "JetBrains Mono", monospace;
+    letter-spacing: -0.02em;
+  }
+  .tokens { display: flex; gap: 12px; }
+  .card[data-size="full"] .tokens > div { align-items: flex-start; }
+  .tokens > div { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+  .tokens .num { font-size: 14px; font-family: ui-monospace, "JetBrains Mono", monospace; }
+  .label {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .inflight {
+    font-size: 9.5px;
+    font-family: ui-monospace, "JetBrains Mono", monospace;
+    color: var(--muted);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .inflight .busy { color: var(--warn); }
+  .inflight .failed { color: var(--bad); }
+
+  .flow {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 7px;
+    border-top: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .flow-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex: none;
+  }
+  .combo {
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .flow-meta {
+    font-size: 9.5px;
+    font-family: ui-monospace, "JetBrains Mono", monospace;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .members {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    overflow: hidden;
+  }
+  .members li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 7px;
+    border-radius: 7px;
+    background: var(--surface);
+    font-size: 10.5px;
+  }
+  .members .who { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+  .members .who .provider { color: var(--accent); font-family: ui-monospace, monospace; font-size: 9.5px; }
+  .members .who .model { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .members .state {
+    font-family: ui-monospace, monospace;
+    font-size: 9.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .members li.trying { border-left: 2px solid var(--warn); }
+  .members li.answered .state { color: var(--ok); }
+  .members li.failed { border-left: 2px solid var(--bad); }
+  .members li.failed .state { color: var(--bad); }
+  .members li.unused { opacity: 0.5; }
+
+  footer {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+    font-size: 9.5px;
+    color: var(--muted);
+    font-family: ui-monospace, monospace;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  footer .names { overflow: hidden; text-overflow: ellipsis; }
+  footer .count.ok { color: var(--ok); }
+  footer .count.warn { color: var(--warn); }
+</style>
+
+<script>
+  const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+  const el = (id) => document.getElementById(id)
+  const card = el('nox9go')
+
+  /**
+   * Fits the card to the cells it was given.
+   *
+   * The editor allows any size, and a widget that hides its lower half behind
+   * `overflow: hidden` looks broken rather than small. Three steps: totals only,
+   * totals plus flow, everything, with a guard row for the members measured
+   * against the height actually available.
+   */
+  function fit() {
+    const height = card.clientHeight
+    card.style.setProperty('--card-h', height + 'px')
+    card.dataset.size = height < 108 ? 'tiny' : height < 176 ? 'small' : 'full'
+    const list = el('members')
+    const room = Math.max(0, Math.floor((height - 132) / 19))
+    for (const row of list.children) {
+      row.style.display = [...list.children].indexOf(row) < room ? '' : 'none'
+    }
+  }
+
+  /** Reads the panel payload out of whatever shape the push event carries. */
+  function payloadOf(data) {
+    if (!data) return null
+    const items = data.items || data
+    const entry = items['nox9go.panel']
+    if (!entry) return null
+    return entry.data || entry
+  }
+
+  const seconds = (ms) => (ms ? (Math.round(ms / 100) / 10).toFixed(1) + 's' : '')
+
+  function render(data) {
+    const panel = payloadOf(data)
+    if (!panel) {
+      el('pills').innerHTML = '<span class="pill bad">bridge down</span>'
+      fit()
+      return
+    }
+
+    const health = panel.health || {}
+    el('pills').innerHTML = [
+      '<span class="pill ' + (health.database ? 'ok' : 'bad') + '">' + (health.database ? 'db ok' : 'db down') + '</span>',
+      '<span class="pill ' + (health.tunnel === 'up' ? 'ok' : health.tunnel === 'stopped' ? 'warn' : '') + '">tunnel ' + (health.tunnel || 'off') + '</span>',
+    ].join('')
+
+    const today = panel.today || {}
+    el('requests').textContent = compact.format(today.requests || 0)
+    el('tokens-in').textContent = compact.format(today.promptTokens || 0)
+    el('tokens-out').textContent = compact.format(today.completionTokens || 0)
+
+    const inflight = panel.requests || {}
+    el('inflight').innerHTML = inflight.active
+      ? '<span class="busy">' + inflight.active + ' in flight</span>'
+      : inflight.errorProvider
+        ? '<span class="failed">' + inflight.errorProvider + '</span>'
+        : 'idle'
+
+    const flow = panel.flow || {}
+    el('combo').textContent = flow.combo || 'no combo in use'
+    el('flow-meta').textContent = flow.combo
+      ? (flow.trying || 0) + ' trying · ' + (flow.remaining || 0) + ' remaining'
+      : ''
+
+    // Members that did something first, then a few that did not: a widget with
+    // room for four rows must not burn them on seats nobody used.
+    const members = flow.members || []
+    const shown = members.filter((row) => row.status !== 'unused')
+      .concat(members.filter((row) => row.status === 'unused'))
+      .slice(0, 6)
+    el('members').innerHTML = shown.map((row) => {
+      const state = row.status === 'trying' ? 'trying'
+        : row.status === 'answered' ? seconds(row.latencyMs) || 'answered'
+        : row.status === 'failed' ? 'failed'
+        : 'not used'
+      return '<li class="' + row.status + '">' +
+        '<span class="who">' +
+          (row.provider ? '<span class="provider">' + row.provider + '</span>' : '') +
+          '<span class="model">' + (row.model || '') + '</span>' +
+        '</span>' +
+        '<span class="state">' + state + '</span>' +
+      '</li>'
+    }).join('')
+
+    const connections = panel.connections || {}
+    const problems = connections.problems || []
+    el('connections').innerHTML =
+      '<span class="count ' + (problems.length ? 'warn' : 'ok') + '">' +
+        (problems.length ? problems.length + ' need attention' : 'all healthy') +
+      '</span>' +
+      '<span class="names">' + problems.map((item) => item.name).slice(0, 2).join(' · ') + '</span>'
+
+    fit()
+  }
+
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(card)
+  else window.addEventListener('resize', fit)
+  fit()
+
+  // The sandbox hands every update through window.phonebox; opened elsewhere, the
+  // card still lays out so its design can be checked without a phone.
+  if (window.phonebox && typeof phonebox.on === 'function') {
+    phonebox.on('push', render)
+    if (phonebox.data) render(phonebox.data)
+  } else {
+    el('pills').innerHTML = '<span class="pill">waiting for data</span>'
+  }
+</script>

@@ -64,3 +64,56 @@ Start-Process -FilePath $Tray -WorkingDirectory $Root -WindowStyle Hidden
 
 # Open the dashboard on the address the gateway actually answers on.
 Start-Process $status.dashboard
+
+# PhoneBox bridge: pushes gateway readings onto a desk panel, when one is set up.
+# It is optional on three counts — no PhoneBox agent here, no credential paired,
+# or the bridge already running — and each of those is reported, never guessed: an
+# operator who sees no widgets on the phone should be able to tell which of the
+# three it is from this output.
+$Bridge = Join-Path $Root 'scripts\phonebox-push.mjs'
+$PhoneBoxAgent = 'http://127.0.0.1:8765/api/push'
+
+function Get-BridgeProcess {
+    # Match the command line, not the image name: bun can be shifted by a
+    # launcher, and a second copy of the bridge means every reading is pushed
+    # twice and every alert notified twice.
+    return Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -like '*phonebox-push.mjs*' -and $_.Name -ne 'bash.exe' -and $_.Name -ne 'powershell.exe' }
+}
+
+function Get-DeviceToken {
+    $fromEnv = @(
+        $env:NOX9GO_DEVICE_TOKEN,
+        [Environment]::GetEnvironmentVariable('NOX9GO_DEVICE_TOKEN', 'User'),
+        [Environment]::GetEnvironmentVariable('NOX9GO_DEVICE_TOKEN', 'Machine')
+    ) | Where-Object { $_ }
+    return $fromEnv | Select-Object -First 1
+}
+
+if (Test-Path $Bridge) {
+    if (-not (Get-Command bun -ErrorAction SilentlyContinue)) {
+        Write-Host 'PhoneBox bridge skipped: bun is not on the PATH.'
+    } elseif (Get-BridgeProcess) {
+        Write-Host 'PhoneBox bridge already running.'
+    } else {
+        $deviceToken = Get-DeviceToken
+        $cliToken = $env:NOX9GO_CLI_TOKEN
+        $agentUp = $false
+        try {
+            [void](Invoke-WebRequest -Uri $PhoneBoxAgent -UseBasicParsing -TimeoutSec 2)
+            $agentUp = $true
+        } catch { }
+        if (-not ($deviceToken -or $cliToken)) {
+            Write-Host 'PhoneBox bridge skipped: pair a device in the dashboard panel (NOX9GO_DEVICE_TOKEN) or set NOX9GO_CLI_TOKEN.'
+        } elseif (-not $agentUp) {
+            Write-Host 'PhoneBox bridge skipped: the PhoneBox agent does not answer on 127.0.0.1:8765.'
+        } else {
+            $bridgeLog = Join-Path $env:LOCALAPPDATA 'nox9go-phonebox.log'
+            if ($deviceToken) { $env:NOX9GO_DEVICE_TOKEN = $deviceToken }
+            Start-Process -FilePath (Get-Command bun).Source -ArgumentList @('scripts/phonebox-push.mjs') `
+                -WorkingDirectory $Root -WindowStyle Hidden `
+                -RedirectStandardOutput $bridgeLog -RedirectStandardError "$bridgeLog.err"
+            Write-Host "PhoneBox bridge started (log: $bridgeLog)"
+        }
+    }
+}
