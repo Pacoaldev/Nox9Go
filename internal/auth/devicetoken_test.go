@@ -43,6 +43,7 @@ func TestDeviceTokenMintParseAndMatch(t *testing.T) {
 		{name: "id too short", token: "n9d_0123_0123456789abcdef0123456789abcdef"},
 		{name: "secret too short", token: "n9d_01234567_deadbeef"},
 		{name: "non hex", token: "n9d_zzzzzzzz_0123456789abcdef0123456789abcdef"},
+		{name: "secret not hex", token: "n9d_01234567_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"},
 		{name: "extra field", token: "n9d_01234567_0123456789abcdef0123456789abcdef_extra"},
 		{name: "cli token", token: strings.Repeat("a", 16)},
 	}

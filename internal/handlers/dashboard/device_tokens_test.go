@@ -116,6 +116,25 @@ func TestHandleDeviceTokens(t *testing.T) {
 		}
 	})
 
+	t.Run("refuses to work without a database", func(t *testing.T) {
+		// Every handler answers 503 rather than dereferencing a nil repo: a
+		// gateway whose database failed to open must still answer, and
+		// pairing is the one action it cannot fake.
+		handler := NewDashboardHandler(nil)
+		for name, call := range map[string]http.HandlerFunc{
+			"list":   handler.HandleGetDeviceTokens,
+			"create": handler.HandleCreateDeviceToken,
+			"revoke": handler.HandleDeleteDeviceToken,
+		} {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/device-tokens/x", strings.NewReader(`{"name":"phone"}`))
+			call(rec, req)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s without a repo = %d, want 503", name, rec.Code)
+			}
+		}
+	})
+
 	t.Run("refuses a revoke with no id", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/device-tokens/", nil))
