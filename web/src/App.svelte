@@ -4,6 +4,7 @@
   import {
     api,
     getStoredAPIKey,
+    getStoredDeviceToken,
     onUnauthorized,
     type APIKey,
     type Combo,
@@ -26,6 +27,7 @@
   import DevelopmentView from './views/DevelopmentView.svelte'
   import ProfileSettingsView from './components/ProfileSettingsView.svelte'
   import MediaWebView from './components/media/MediaWebView.svelte'
+  import PanelView from './components/panel/PanelView.svelte'
   import QuotaTrackerView from './components/QuotaTrackerView.svelte'
   import SkillsView from './components/SkillsView.svelte'
   import SettingsView from './components/SettingsView.svelte'
@@ -175,7 +177,12 @@
       requireLogin = !!authStatus.requireLogin
       if (requireLogin) {
         // When login is required, only the server-verified session cookie is authoritative.
-        isAuthenticatedState = !!authStatus.authenticated
+        // A paired phone is the one exception: it carries a read-only device
+        // credential instead of a session, and the server still enforces what
+        // that credential may reach (the panel reads). Without this branch the
+        // phone bounced to /login, the one page a device token can never
+        // satisfy, so the panel was unreachable on the hardware it exists for.
+        isAuthenticatedState = !!authStatus.authenticated || getStoredDeviceToken() !== ''
         if (!isAuthenticatedState) {
           sessionStorage.removeItem('nox9go_auth')
           localStorage.removeItem('nox9go_auth')
@@ -207,7 +214,7 @@
         }
       } else {
         if (activeTab === 'login') {
-          navigate('endpoint', true)
+          navigate(getStoredDeviceToken() !== '' ? 'panel' : 'endpoint', true)
         }
         loadData()
         startDashboardStatusPolling()
@@ -406,7 +413,9 @@
               <span class="font-code text-xs">Connecting to NOX9GO Localhost Gateway (:20130)...</span>
             </div>
           {:else}
-            {#if activeTab === 'endpoint'}
+            {#if activeTab === 'panel'}
+              <PanelView />
+            {:else if activeTab === 'endpoint'}
               <EndpointView {apiKeys} {settings} onRefresh={loadData} navigate={(tab) => navigate(tab)} />
             {:else if activeTab === 'connections'}
               <ConnectionsView

@@ -75,6 +75,13 @@ func getURLParam(r *http.Request, key string) string {
 // RegisterRoutes registers all dashboard REST endpoints under /api on the router.
 func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 	r.Route("/api", func(r chi.Router) {
+		// Paired devices. Registered here as well as in the production table for
+		// the reason the node-limit pair is: a route that only lives in the
+		// production table answers 404 in a unit test, and one that only lives
+		// here answers 404 on the real server.
+		r.Get("/device-tokens", h.HandleGetDeviceTokens)
+		r.Post("/device-tokens", h.HandleCreateDeviceToken)
+		r.Delete("/device-tokens/{id}", h.HandleDeleteDeviceToken)
 		// Connections
 		r.Get("/connections", h.HandleGetConnections)
 		r.Post("/connections", h.HandleCreateConnection)

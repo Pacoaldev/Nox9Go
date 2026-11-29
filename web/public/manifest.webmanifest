@@ -8,6 +8,14 @@
   "background_color": "#0a0a0a",
   "theme_color": "#0a0a0a",
   "orientation": "any",
+  "shortcuts": [
+    {
+      "name": "Phone panel",
+      "short_name": "Panel",
+      "description": "Status, connections and live requests at a glance",
+      "url": "/dashboard/panel"
+    }
+  ],
   "icons": [
     {
       "src": "/favicon.svg",

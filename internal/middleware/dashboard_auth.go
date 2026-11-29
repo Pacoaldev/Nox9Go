@@ -1,10 +1,12 @@
 package middleware
 
 import (
+	"net/http"
+	"strings"
+
 	"nox9go/proxy/internal/auth"
 	"nox9go/proxy/internal/db"
 	"nox9go/proxy/internal/handlerutil"
-	"net/http"
 )
 
 // RequireDashboardAuth gates the dashboard REST API behind the login session
@@ -92,6 +94,64 @@ var storageMaintenancePaths = map[string]bool{
 	"/api/settings/database/prune":       true,
 	"/api/settings/database/prune-usage": true,
 	"/api/settings/database/vacuum":      true,
+}
+
+// deviceTokenReadPaths is the complete set of dashboard routes a paired device
+// may read. It is an allowlist on purpose: the gate fails closed, so a route
+// added tomorrow is admin-only until someone decides it belongs to a phone.
+//
+// These four are what the phone panel draws: the status snapshot, the connection
+// list (to name what is offline), the provider quota table, and the SSE usage
+// stream, which the SPA reads with fetch() and therefore with a header.
+var deviceTokenReadPaths = map[string]bool{
+	"/api/dashboard/status": true,
+	"/api/connections":      true,
+	"/api/usage/providers":  true,
+	"/api/usage/stream":     true,
+}
+
+// deviceTokenReadable reports whether a device credential may read this request.
+// Read means GET on an allowlisted path; everything else is refused, so the
+// credential can never change gateway state. HEAD is not in the set: chi mounts
+// no HEAD route, so every path answers 405 to one whatever the credential, and
+// allowing it here would only advertise an access this router does not have.
+func deviceTokenReadable(r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	return deviceTokenReadPaths[r.URL.Path]
+}
+
+// deviceTokenCredential returns the device credential the request presents.
+//
+// The header wins because it is what the SPA sends on every API call; the
+// cookie is the fallback because a browser navigation cannot set a header, and
+// without it a phone holding only a device token never reaches the SPA at all.
+func deviceTokenCredential(r *http.Request) string {
+	if value := r.Header.Get(auth.DeviceTokenHeader); value != "" {
+		return value
+	}
+	cookie, err := r.Cookie(auth.DeviceTokenCookie)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(cookie.Value)
+}
+
+// validDeviceToken reports whether the request carries a stored device
+// credential. The token names its own row, so a malformed value is refused
+// without touching storage.
+func validDeviceToken(repo *db.Repo, r *http.Request) bool {
+	raw := deviceTokenCredential(r)
+	id, ok := auth.ParseDeviceToken(raw)
+	if !ok {
+		return false
+	}
+	storedHash, found, err := repo.DeviceTokenHash(id)
+	if err != nil || !found {
+		return false
+	}
+	return auth.DeviceTokenHashMatches(raw, storedHash)
 }
 
 // RequireConsoleLogAuth gates console-log APIs to dashboard sessions or the
@@ -196,6 +256,24 @@ func RequireDashboardAuth(repo *db.Repo) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
+			// A paired device is a credential of its own, and a read-only one: it
+			// reaches the panel routes and nothing else. It is checked after the
+			// operator credentials so a phone can never shadow a session, and the
+			// two refusals are distinct on purpose — an unusable token is 401 (fix
+			// the pairing), a valid token on a write route is 403 (that route is
+			// not for this credential).
+			if deviceTokenCredential(r) != "" {
+				if !validDeviceToken(repo, r) {
+					handlerutil.WriteJSONError(w, http.StatusUnauthorized, "Unauthorized: device token not recognised")
+					return
+				}
+				if !deviceTokenReadable(r) {
+					handlerutil.WriteJSONError(w, http.StatusForbidden, "Forbidden: a device token is read-only")
+					return
+				}
+				next.ServeHTTP(w, r)
+				return
+			}
 			// A client API key is deliberately NOT an admin credential here.
 			// It used to be, for "CLI and built-in dashboard key" compatibility,
 			// which meant every engine key pasted into Cursor, Claude Code or a
@@ -221,6 +299,15 @@ func RequireDashboardPage(repo *db.Repo) func(http.Handler) http.Handler {
 				return
 			}
 			if !auth.RequireLogin(repo) || auth.SessionValid(r) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			// A paired phone holds a read-only device credential and no session,
+			// and a page navigation cannot send a header — so the credential is
+			// read from its cookie here. Admitting the shell grants nothing on
+			// its own: RequireDashboardAuth still decides what the page may read,
+			// and a device token reaches only the allowlisted reads (S5).
+			if validDeviceToken(repo, r) {
 				next.ServeHTTP(w, r)
 				return
 			}

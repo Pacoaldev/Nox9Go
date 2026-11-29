@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import { api } from '../api/client'
+  import { api, storeDeviceToken } from '../api/client'
 
   let {
     onSuccess,
@@ -23,6 +23,8 @@
   let samlConfigured = $state(false)
   let samlLoginLabel = $state('Sign in with SAML SSO')
   let mustChange = $state(false)
+  let deviceToken = $state('')
+  let deviceError = $state('')
 
   // Countdown for rate-limit lockout (upstream retryAfter).
   $effect(() => {
@@ -160,6 +162,23 @@
 
   function handleOidcLogin() {
     window.location.href = '/api/auth/oidc/start'
+  }
+
+  // A paired phone needs no password: the token its operator minted on the
+  // desktop is the whole credential, and the panel only ever reads. The token is
+  // kept in localStorage for the API calls and in a cookie for the page
+  // navigation, then the panel is loaded with a real navigation so the server
+  // sees that cookie — a client-side route change sends no request.
+  function handlePairSubmit(e: SubmitEvent) {
+    e.preventDefault()
+    const token = deviceToken.trim()
+    if (!token) {
+      deviceError = 'Enter the device token from the dashboard pairing page.'
+      return
+    }
+    deviceError = ''
+    storeDeviceToken(token)
+    window.location.assign('/dashboard/panel')
   }
 
   function handleSamlLogin() {
@@ -343,5 +362,33 @@
         {/if}
       </div>
     {/if}
+
+    <form
+      onsubmit={handlePairSubmit}
+      class="mt-4 bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-4 flex flex-col gap-3"
+    >
+      <p class="text-sm font-medium text-text-main">Pair with a device token</p>
+      <p class="text-[11px] text-text-muted">A paired device reads the phone panel and nothing else.</p>
+      <div class="flex flex-col gap-1.5">
+        <label for="login-device-token" class="text-xs font-medium text-text-muted">Device token</label>
+        <input
+          id="login-device-token"
+          type="text"
+          placeholder="Enter device token"
+          bind:value={deviceToken}
+          autocomplete="off"
+          spellcheck="false"
+          class="w-full py-2 px-3 text-sm font-code text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
+        />
+        {#if deviceError}
+          <p class="text-xs text-red-500">{deviceError}</p>
+        {/if}
+      </div>
+      <button
+        type="submit"
+        disabled={!deviceToken.trim()}
+        class="w-full h-9 px-4 text-sm rounded-[10px] font-medium border border-border text-text-main hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+      >Pair device</button>
+    </form>
   </div>
 </div>

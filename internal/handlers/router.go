@@ -258,6 +258,12 @@ func SetupDashboardRoutesWithTelegram(r chi.Router, repo *db.Repo, chatH *chat.C
 	r.Put("/api/channels/telegram/paused", dashH.HandleSetTelegramPaused)
 	r.Put("/api/channels/telegram/allowlist", dashH.HandleSetTelegramAllowlist)
 
+	// Paired devices. These are admin actions: pairing mints a credential and
+	// revoking one removes access, so a device token itself is refused here by the
+	// gate's allowlist (it may only read the panel routes).
+	r.Get("/api/device-tokens", dashH.HandleGetDeviceTokens)
+	r.Post("/api/device-tokens", dashH.HandleCreateDeviceToken)
+	r.Delete("/api/device-tokens/{id}", dashH.HandleDeleteDeviceToken)
 	// Top-bar and semaphore status snapshot
 	r.Get("/api/dashboard/status", dashH.HandleStatus)
 	// The alert bell's detail list. It lives here as well as in

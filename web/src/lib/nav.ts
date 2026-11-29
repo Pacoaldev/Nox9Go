@@ -71,6 +71,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { kind: 'link', id: 'connections', label: 'Providers', icon: 'dns' },
       { kind: 'link', id: 'combos', label: 'Combo & Vision Adapter', icon: 'layers' },
       { kind: 'link', id: 'combo-flow', label: 'Combo flow', icon: 'account_tree' },
+      { kind: 'link', id: 'panel', label: 'Phone panel', icon: 'smartphone' },
       { kind: 'link', id: 'analytics', label: 'Usage', icon: 'bar_chart' },
       { kind: 'link', id: 'quota', label: 'Quota Tracker', icon: 'data_usage' },
       { kind: 'link', id: 'token-saver', label: 'Token Saver', icon: 'savings' },

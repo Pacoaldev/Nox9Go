@@ -17,6 +17,13 @@ export interface PruneUsageResult {
 }
 // Typed API client for NOX9GO Native Dashboard
 
+/** One paired phone, as the dashboard lists it. Never carries the credential. */
+export interface DeviceToken {
+  id: string
+  name: string
+  createdAt: string
+}
+
 export interface ProviderConnection {
   id: string
   provider: string
@@ -1130,10 +1137,53 @@ export function getStoredAPIKey(): string {
 
 export function getAuthHeaders(): Record<string, string> {
   const token = getStoredAPIKey()
+  const device = getStoredDeviceToken()
   return {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(device ? { 'x-9r-device-token': device } : {}),
   }
+}
+
+// A paired phone keeps its read-only credential here. It is a bearer value, not
+// a session: the gateway answers only the panel reads with it and refuses every
+// write, so storing it in localStorage costs less than the admin password the
+// old flow required on the phone.
+const DEVICE_TOKEN_STORAGE_KEY = 'nox9go_device_token'
+
+// The same credential travels as a cookie, because a browser navigation cannot
+// set a header: without it /dashboard/panel is bounced to /login and a phone
+// holding only a device token never reaches the SPA. The name must match
+// auth.DeviceTokenCookie on the Go side (internal/auth/devicetoken.go). The
+// cookie is not HttpOnly by design — this script is what writes it — and it is
+// revocable server-side, so a long life costs nothing.
+const DEVICE_TOKEN_COOKIE = 'nox9go_device'
+const DEVICE_TOKEN_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60
+
+function writeDeviceTokenCookie(token: string, maxAgeSeconds: number): void {
+  if (typeof document === 'undefined') return
+  document.cookie = `${DEVICE_TOKEN_COOKIE}=${encodeURIComponent(token)}; Path=/; SameSite=Lax; Max-Age=${maxAgeSeconds}`
+}
+
+export function getStoredDeviceToken(): string {
+  if (typeof localStorage === 'undefined') return ''
+  return (localStorage.getItem(DEVICE_TOKEN_STORAGE_KEY) || '').trim()
+}
+
+export function storeDeviceToken(token: string): void {
+  const value = token.trim()
+  if (typeof localStorage !== 'undefined') {
+    if (value) localStorage.setItem(DEVICE_TOKEN_STORAGE_KEY, value)
+    else localStorage.removeItem(DEVICE_TOKEN_STORAGE_KEY)
+  }
+  writeDeviceTokenCookie(value, value ? DEVICE_TOKEN_COOKIE_MAX_AGE_SECONDS : 0)
+}
+
+export function clearDeviceToken(): void {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem(DEVICE_TOKEN_STORAGE_KEY)
+  }
+  writeDeviceTokenCookie('', 0)
 }
 
 function parseJSONOrUndefined(text: string): unknown {
@@ -1394,6 +1444,16 @@ export interface AlertsResponse {
 
 // Connections API
 export const api = {
+  // Paired devices: a phone pairs from an authenticated dashboard session, then
+  // reads the panel with its own read-only credential.
+  getDeviceTokens: () => request<{ tokens: DeviceToken[] }>('/api/device-tokens'),
+  createDeviceToken: (name: string) =>
+    request<DeviceToken & { token: string }>('/api/device-tokens', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  revokeDeviceToken: (id: string) =>
+    request<{ ok: boolean }>(`/api/device-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   // Connections
   getConnections: async () => {
     const conns = await request<ProviderConnection[]>('/api/connections')

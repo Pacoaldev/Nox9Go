@@ -5,6 +5,7 @@ export type ActiveTab =
   | 'combos'
   | 'analytics'
   | 'combo-flow'
+  | 'panel'
   | 'quota'
   | 'token-saver'
 // Cache Analytics and Compression Analytics are sections of the Usage page
@@ -38,6 +39,7 @@ export const TAB_ROUTES: Record<ActiveTab, string> = {
   combos: '/dashboard/combos',
   analytics: '/dashboard/usage',
   'combo-flow': '/dashboard/combo-flow',
+  panel: '/dashboard/panel',
   quota: '/dashboard/quota',
   'token-saver': '/dashboard/token-saver',
   'usage-cache': '/dashboard/usage/cache',
@@ -66,6 +68,7 @@ export const TAB_ROUTES: Record<ActiveTab, string> = {
 
 const ROUTE_TO_TAB: Record<string, ActiveTab> = {
   '/login': 'login',
+  '/dashboard/panel': 'panel',
 
   // endpoint
   '/': 'endpoint',
@@ -223,6 +226,7 @@ export function pathToTab(pathname: string): ActiveTab {
     return ROUTE_TO_TAB[normalized]
   }
   if (normalized.includes('login')) return 'login'
+  if (normalized.includes('panel')) return 'panel'
   if (normalized.includes('endpoint')) return 'endpoint'
   if (normalized.includes('embedding')) return 'media-embedding'
   if (normalized.includes('image')) return 'media-image'

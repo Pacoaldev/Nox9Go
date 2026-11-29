@@ -181,6 +181,23 @@ El mismo gateway puede enrutar:
 - Búsqueda web
 - Lectura de páginas
 
+### Panel en el teléfono
+El dashboard incluye una vista **Phone panel** (`/dashboard/panel`) pensada para un teléfono viejo apoyado en el escritorio: estado del gateway y de la base, conexiones con problemas, consumo del día y peticiones en vuelo, todo en una columna y sin barras de escritorio.
+
+Para usarla, la PC y el teléfono tienen que estar en la misma red:
+
+1. En la PC, abre `http://127.0.0.1:20130/dashboard/panel`, pulsa **Pair this phone** y copia el token (se muestra una sola vez).
+2. En el teléfono, abre `http://<IP-de-la-PC>:20130/login`, pega el token en **Pair with a device token** y pulsa **Pair device**.
+3. Añade la página a la pantalla de inicio: el dashboard ya publica un manifest `standalone`, así que abre a pantalla completa.
+
+El token es **de solo lectura**: lee el panel y nada más. No puede crear, editar ni borrar conexiones, claves, combos o ajustes, y no alcanza las rutas administrativas (`403` cuando el token es válido, `401` cuando no lo es). Se guarda hasheado en la base de datos, se revalida en cada petición —por eso revocar tiene efecto inmediato— y se administra desde el mismo panel. La contraseña del dashboard no viaja nunca al teléfono, y la cookie de sesión y el token del CLI conservan exactamente el alcance que tenían.
+
+En Windows el puerto tiene que estar permitido en el firewall para el perfil privado:
+
+```powershell
+netsh advfirewall firewall add rule name="NOX9GO gateway 20130" dir=in action=allow protocol=TCP localport=20130 profile=private
+```
+
 ### Canal de Telegram
 
 Puedes manejar el gateway desde tu propio chat de Telegram: las sesiones conversan a través de `/v1/chat/completions` de esta misma instancia, así que el bot es un cliente del gateway que corre debajo, no una segunda implementación.
