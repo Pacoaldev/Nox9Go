@@ -1,7 +1,5 @@
 <!--
-  NOX9GO LATENCY & INCIDENT RADAR for PhoneBox
-  Enfocado en rendimiento por salto (latencias relativas), proveedores activos
-  y alertas críticas (`error` vs `disabled`) sobre el esquema de `phonebox-push.mjs`.
+  NOX9GO LATENCY & INCIDENT RADAR for PhoneBox (Corregido)
 -->
 <div id="nox9go-ops" class="hud-card" data-size="full">
   <div class="ambient-glow"></div>
@@ -30,7 +28,6 @@
   </header>
 
   <main class="hud-body">
-    <!-- IZQUIERDA: STREAMS EN VUELO + RESUMEN DE RUTA Y FLOTA -->
     <section class="pane left-pane">
       <div class="pane-head">
         <span class="micro-label">IN-FLIGHT STREAMS</span>
@@ -60,7 +57,6 @@
       </div>
     </section>
 
-    <!-- DERECHA: RADAR DE LATENCIAS DEL COMBO + ERRORES CRÍTICOS -->
     <section class="pane right-pane">
       <div class="pane-head">
         <span class="micro-label" id="right-title">STEP LATENCY RADAR</span>
@@ -81,7 +77,6 @@
     --ink-muted: #646a7d;
     --accent: #ff5c35;
     --accent-glow: rgba(255, 92, 53, 0.22);
-    --cyan: #38bdf8;
     --ok: #34d399;
     --ok-glow: rgba(52, 211, 153, 0.2);
     --warn: #fbbf24;
@@ -227,9 +222,7 @@
   }
   .idle-icon { color: var(--accent); opacity: 0.75; }
 
-  .telemetry-footer {
-    flex: none; display: flex; align-items: stretch; gap: 6px;
-  }
+  .telemetry-footer { flex: none; display: flex; align-items: stretch; gap: 6px; }
   .route-box {
     flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;
     padding: 5px 8px; border-radius: 7px;
@@ -240,9 +233,7 @@
   .route-sub { font-family: var(--font-mono); font-size: 9px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .route-name { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  .incident-counters {
-    display: flex; flex-direction: column; justify-content: center; gap: 3px; flex: none;
-  }
+  .incident-counters { display: flex; flex-direction: column; justify-content: center; gap: 3px; flex: none; }
   .inc-chip {
     padding: 2px 6px; border-radius: 5px; font-family: var(--font-mono); font-size: 9px; font-weight: 700;
     border: 1px solid var(--border); background: var(--surface); color: var(--ink-muted); white-space: nowrap;
@@ -250,7 +241,6 @@
   .inc-chip.err.active { color: var(--bad); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.1); }
   .inc-chip.off.active { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
 
-  /* RADAR DE LATENCIAS Y ERRORES */
   .radar-list {
     list-style: none; margin: 0; padding: 0;
     display: flex; flex-direction: column; gap: 4px; overflow: hidden;
@@ -261,9 +251,7 @@
     background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05);
     border-left: 3px solid transparent; min-width: 0;
   }
-  .radar-row-top {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
-  }
+  .radar-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
   .radar-left { display: flex; align-items: center; gap: 5px; min-width: 0; }
   .prov-chip {
     padding: 1px 5px; border-radius: 4px;
@@ -274,33 +262,19 @@
     font-family: var(--font-mono); font-size: 11px; color: var(--ink);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .item-st {
-    font-family: var(--font-mono); font-size: 10px; font-weight: 700;
-    color: var(--ink-muted); white-space: nowrap; flex: none;
-  }
+  .item-st { font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--ink-muted); white-space: nowrap; flex: none; }
 
-  .lat-track {
-    height: 3px; width: 100%; border-radius: 99px;
-    background: rgba(255, 255, 255, 0.06); overflow: hidden;
-  }
-  .lat-fill {
-    height: 100%; border-radius: 99px; background: var(--ok); transition: width 0.35s ease;
-  }
+  .lat-track { height: 3px; width: 100%; border-radius: 99px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+  .lat-fill { height: 100%; border-radius: 99px; background: var(--ok); transition: width 0.35s ease; }
 
-  .radar-list li.trying, .radar-list li.warn {
-    border-left-color: var(--warn); background: rgba(251, 191, 36, 0.07);
-  }
+  .radar-list li.trying, .radar-list li.warn { border-left-color: var(--warn); background: rgba(251, 191, 36, 0.07); }
   .radar-list li.trying .item-st, .radar-list li.warn .item-st { color: var(--warn); }
   .radar-list li.trying .lat-fill { background: var(--warn); }
 
-  .radar-list li.answered, .radar-list li.ok {
-    border-left-color: var(--ok); background: rgba(52, 211, 153, 0.05);
-  }
+  .radar-list li.answered, .radar-list li.ok { border-left-color: var(--ok); background: rgba(52, 211, 153, 0.05); }
   .radar-list li.answered .item-st, .radar-list li.ok .item-st { color: var(--ok); }
 
-  .radar-list li.failed, .radar-list li.error {
-    border-left-color: var(--bad); background: rgba(248, 113, 113, 0.09);
-  }
+  .radar-list li.failed, .radar-list li.error { border-left-color: var(--bad); background: rgba(248, 113, 113, 0.09); }
   .radar-list li.failed .item-st, .radar-list li.error .item-st { color: var(--bad); }
   .radar-list li.failed .lat-fill, .radar-list li.error .lat-fill { background: var(--bad); }
 
@@ -328,7 +302,7 @@
     var items = data.items || data;
     var entry = items[key];
     if (!entry) return null;
-    return (entry.data !== undefined) ? entry.data : entry;
+    return entry.data !== undefined ? entry.data : entry;
   }
 
   function seconds(ms) {
@@ -362,7 +336,6 @@
     var panel = extractKey(data, 'nox9go.panel') || {};
     var reqKey = extractKey(data, 'nox9go.requests') || {};
     var flowKey = extractKey(data, 'nox9go.flow') || {};
-    var connKey = extractKey(data, 'nox9go.connections') || {};
 
     var activeCount = (panel.requests && typeof panel.requests.active === 'number')
       ? panel.requests.active
@@ -452,7 +425,6 @@
       sysPill.className = 'pill ' + (errCount > 0 ? 'bad' : 'ok');
     }
 
-    // Radar de latencias: calcula pico de latencia en el combo y prioriza errores críticos + miembros con actividad/latencia
     var members = Array.isArray(panelFlow.members) ? panelFlow.members : [];
     var peakMs = 0;
     for (var i = 0; i < members.length; i++) {
@@ -461,7 +433,6 @@
     }
 
     var rows = [];
-    // 1. Solo conexiones con ERROR crítico (las deshabilitadas ya se ven en el contador OFF)
     for (var e = 0; e < problems.length; e++) {
       if (problems[e].reason !== 'disabled') {
         rows.push({
@@ -474,7 +445,6 @@
       }
     }
 
-    // 2. Miembros del combo con barra de latencia proporcional al pico
     for (var m = 0; m < members.length; m++) {
       var mem = members[m];
       var st = mem.status || 'unused';
@@ -529,4 +499,3 @@
     if (phonebox.data) render(phonebox.data);
   }
 </script>
-```[cite: 12]

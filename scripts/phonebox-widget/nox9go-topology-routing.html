@@ -1,5 +1,5 @@
 <!--
-  NOX9GO TOPOLOGY & ROUTING DIAGRAM for PhoneBox (v2 - Prioriza uso real y combo)
+  NOX9GO TOPOLOGY & ROUTING DIAGRAM for PhoneBox (Corregido)
 -->
 <div id="nox9go-topo" class="topo-card" data-size="full">
   <div class="topo-bg"></div>
@@ -121,13 +121,13 @@
   .topo-card.is-error .pulse-led { background: var(--bad); box-shadow: 0 0 9px var(--bad); }
 
   .brand { font-size: 12.5px; font-weight: 800; letter-spacing: 0.15em; color: var(--accent); }
-  .sub { font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; color: var(--muted); white-space: nowrap; }
+  .sub { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.1em; color: var(--muted); white-space: nowrap; }
 
   .metrics-strip { display: flex; align-items: center; gap: 5px; flex: none; }
   .m-chip {
     padding: 2px 6px; border-radius: 6px;
     background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border);
-    font-family: var(--mono); font-size: 9.5px; font-weight: 600; color: var(--dim);
+    font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; color: var(--dim);
     white-space: nowrap;
   }
   .m-chip.live.active { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.1); }
@@ -148,7 +148,7 @@
     background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.09);
     display: flex; align-items: center; justify-content: center;
   }
-  .src-ico { font-family: var(--mono); font-size: 10px; font-weight: 700; color: var(--dim); }
+  .src-ico { font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--dim); }
   .topo-card.is-busy #src-ide { border-color: rgba(56, 189, 248, 0.45); }
   .topo-card.is-busy #src-cli { border-color: rgba(251, 191, 36, 0.45); }
   .topo-card.is-busy #src-api { border-color: rgba(167, 139, 250, 0.45); }
@@ -248,7 +248,7 @@
     var items = data.items || data;
     var entry = items[key];
     if (!entry) return null;
-    return (entry.data !== undefined) ? entry.data : entry;
+    return entry.data !== undefined ? entry.data : entry;
   }
 
   function seconds(ms) {
@@ -269,7 +269,6 @@
     var panel = extractKey(data, 'nox9go.panel') || {};
     var reqKey = extractKey(data, 'nox9go.requests') || {};
     var flowKey = extractKey(data, 'nox9go.flow') || {};
-    var connKey = extractKey(data, 'nox9go.connections') || {};
 
     var health = panel.health || {};
     var today = panel.today || {};
@@ -311,7 +310,6 @@
       ? ((connInfo.total || 0) + ' conns · ' + problems.length + ' alert')
       : ((connInfo.total || 0) + ' conns · ok');
 
-    // Orden: 1) Streams activos -> 2) Miembros del combo usados (trying/failed/answered) -> 3) Resto del combo -> 4) Alertas de conexión
     var nodes = [];
     var reqItems = Array.isArray(reqKey.items) ? reqKey.items : [];
     for (var r = 0; r < reqItems.length; r++) {
@@ -342,15 +340,15 @@
       else usedMembers.push(entry);
     }
 
-    // Prioriza trying y failed antes que answered
+    var prio = { trying: 0, failed: 1, answered: 2 };
     usedMembers.sort(function (a, b) {
-      var prio = { trying: 0, failed: 1, answered: 2 };
-      return (prio[a.cls] ?? 9) - (prio[b.cls] ?? 9);
+      var pa = prio[a.cls] !== undefined ? prio[a.cls] : 9;
+      var pb = prio[b.cls] !== undefined ? prio[b.cls] : 9;
+      return pa - pb;
     });
 
     nodes = nodes.concat(usedMembers).concat(idleMembers);
 
-    // Si aún queda hueco, muestra las alertas de conexión (priorizando error sobre disabled)
     var sortedProbs = problems.slice().sort(function (a, b) {
       return (a.reason === 'error' ? 0 : 1) - (b.reason === 'error' ? 0 : 1);
     });

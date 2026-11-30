@@ -1,7 +1,7 @@
 <!--
-  NOX9GO OPS & PROVIDERS HUD for PhoneBox (v2 - Inspector de campos reales)
+  NOX9GO CONNECTION & STREAM INSPECTOR for PhoneBox (Completado)
 -->
-<div id="nox9go-ops" class="hud-card" data-size="full">
+<div id="nox9go-desc" class="hud-card" data-size="full">
   <div class="ambient-glow"></div>
   <div class="grid-overlay"></div>
 
@@ -13,69 +13,47 @@
       </div>
       <div class="brand-titles">
         <span class="brand-name">NOX9GO</span>
-        <span class="brand-sub">LIVE TRAFFIC &amp; CONNECTIONS</span>
+        <span class="brand-sub">INSPECTOR</span>
       </div>
     </div>
 
     <div class="status-cluster">
-      <div class="inflight-badge" id="inflight-badge">
-        <span class="state-dot"></span>
-        <span id="inflight-count">IDLE</span>
-      </div>
-      <span class="pill ok" id="pill-fleet">0/0 CONN</span>
-      <span class="pill" id="pill-health">SYNC</span>
+      <span class="pill" id="desc-fleet">0/0 OK</span>
+      <span class="pill" id="desc-err">ERR: NONE</span>
     </div>
   </header>
 
   <main class="hud-body">
-    <!-- IZQUIERDA: TRÁFICO EN VUELO -->
-    <section class="pane traffic-pane">
+    <section class="pane">
       <div class="pane-head">
-        <span class="micro-label">LIVE IN-FLIGHT ROUTING</span>
-        <span class="err-tag" id="last-err-tag" style="display:none;"></span>
+        <span class="micro-label">ACTIVE STREAMS</span>
+        <span class="micro-label" id="desc-active-cnt">0</span>
       </div>
-
-      <div class="stream-list" id="stream-list">
-        <div class="idle-box">
-          <span class="idle-icon">◈</span>
-          <span>Gateway en espera · 0 streams activos</span>
-        </div>
-      </div>
-
-      <div class="active-combo-strip" id="combo-strip">
-        <span class="combo-tag">COMBO</span>
-        <span class="combo-val" id="combo-val">direct routing</span>
-        <span class="combo-steps" id="combo-steps"></span>
+      <div class="stream-list" id="desc-streams">
+        <div class="idle-box">Sin streams en vuelo</div>
       </div>
     </section>
 
-    <!-- DERECHA: CONEXIONES REALES (CON DETECCIÓN AUTOMÁTICA DE CAMPOS) -->
-    <section class="pane matrix-pane">
+    <section class="pane">
       <div class="pane-head">
-        <span class="micro-label">CONNECTIONS DETAIL</span>
-        <span class="micro-label" id="pool-summary">0 ITEMS</span>
+        <span class="micro-label">CONNECTIONS NEEDING ATTENTION</span>
+        <span class="micro-label" id="desc-prob-cnt">0</span>
       </div>
-
-      <div class="conn-grid" id="conn-grid"></div>
+      <div class="conn-grid" id="desc-conns"></div>
     </section>
   </main>
 </div>
 
 <style>
   :root {
-    --surface: rgba(255, 255, 255, 0.035);
     --border: rgba(255, 255, 255, 0.09);
     --ink: #f4f5f8;
     --ink-dim: #9aa0b2;
     --ink-muted: #646a7d;
     --accent: #ff5c35;
-    --accent-glow: rgba(255, 92, 53, 0.22);
     --ok: #34d399;
-    --ok-glow: rgba(52, 211, 153, 0.2);
     --warn: #fbbf24;
-    --warn-glow: rgba(251, 191, 36, 0.26);
     --bad: #f87171;
-    --bad-glow: rgba(248, 113, 113, 0.26);
     --font-sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
@@ -89,9 +67,7 @@
     display: flex; flex-direction: column; gap: 8px; padding: 10px 13px;
     border-radius: 14px;
     background: linear-gradient(155deg, rgba(20, 23, 34, 0.9) 0%, rgba(10, 12, 18, 0.95) 100%);
-    border: 1px solid var(--border);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    overflow: hidden;
+    border: 1px solid var(--border); overflow: hidden;
   }
 
   .grid-overlay {
@@ -104,14 +80,11 @@
 
   .ambient-glow {
     position: absolute; top: -35%; left: -10%; width: 55%; height: 80%;
-    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
-    filter: blur(18px); pointer-events: none; z-index: 0; transition: background 0.4s ease;
+    background: radial-gradient(circle, rgba(255, 92, 53, 0.22) 0%, transparent 70%);
+    filter: blur(18px); pointer-events: none; z-index: 0;
   }
-  .hud-card.is-busy .ambient-glow { background: radial-gradient(circle, var(--warn-glow) 0%, transparent 70%); }
-  .hud-card.is-error .ambient-glow { background: radial-gradient(circle, var(--bad-glow) 0%, transparent 70%); }
 
   .hud-header, .hud-body { position: relative; z-index: 1; }
-
   .hud-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
   .brand-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .live-beacon { position: relative; width: 9px; height: 9px; display: flex; align-items: center; justify-content: center; flex: none; }
@@ -120,46 +93,28 @@
     position: absolute; width: 100%; height: 100%; border-radius: 50%;
     background: var(--ok); opacity: 0.65; animation: pulse-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
   }
-  .hud-card.is-busy .live-beacon .dot,
-  .hud-card.is-busy .live-beacon .ping { background: var(--warn); box-shadow: 0 0 8px var(--warn); animation-duration: 0.9s; }
-  .hud-card.is-error .live-beacon .dot,
-  .hud-card.is-error .live-beacon .ping { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
-
   @keyframes pulse-ring {
     0% { transform: scale(0.8); opacity: 0.75; }
     80%, 100% { transform: scale(2.3); opacity: 0; }
   }
 
-  .brand-titles { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
-  .brand-name {
-    font-size: 13px; font-weight: 800; letter-spacing: 0.16em;
-    background: linear-gradient(90deg, #ff7854 0%, #ff4d24 100%);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  }
-  .brand-sub { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.1em; color: var(--ink-muted); white-space: nowrap; }
+  .brand-titles { display: flex; align-items: baseline; gap: 7px; }
+  .brand-name { font-size: 13px; font-weight: 800; letter-spacing: 0.16em; color: var(--accent); }
+  .brand-sub { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.1em; color: var(--ink-muted); }
 
-  .status-cluster { display: flex; align-items: center; gap: 5px; flex: none; }
-  .inflight-badge {
-    display: flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 6px;
-    background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border);
-    font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--ink-dim);
-  }
-  .inflight-badge .state-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink-muted); }
-  .inflight-badge.busy { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.1); }
-  .inflight-badge.busy .state-dot { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
-
+  .status-cluster { display: flex; align-items: center; gap: 5px; }
   .pill {
     padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border);
-    background: var(--surface); color: var(--ink-dim);
+    background: rgba(255, 255, 255, 0.04); color: var(--ink-dim);
     font-family: var(--font-mono); font-size: 10px; font-weight: 600; white-space: nowrap;
   }
-  .pill.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.3); background: rgba(52, 211, 153, 0.08); }
-  .pill.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
-  .pill.bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.08); }
+  .pill.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.3); }
+  .pill.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); }
+  .pill.bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.35); }
 
   .hud-body {
     flex: 1; min-height: 0;
-    display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; gap: 8px; overflow: hidden;
+    display: grid; grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 8px; overflow: hidden;
   }
   .hud-card[data-size="wide"] .hud-body {
     grid-template-columns: 0.9fr 1.1fr; grid-template-rows: 1fr; column-gap: 10px;
@@ -170,96 +125,52 @@
     background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.06);
     min-height: 0; overflow: hidden;
   }
-
   .pane-head {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     padding-bottom: 5px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); flex: none;
   }
-
   .micro-label {
     font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
     letter-spacing: 0.09em; color: var(--ink-muted); text-transform: uppercase;
   }
 
-  .err-tag {
-    font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
-    color: var(--bad); background: rgba(248, 113, 113, 0.14); border: 1px solid rgba(248, 113, 113, 0.32); white-space: nowrap;
-  }
-
-  .stream-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+  .stream-list { display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
   .stream-row {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 5px 8px; border-radius: 7px;
-    background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.25); border-left: 3px solid var(--warn);
-    min-width: 0;
+    padding: 4px 8px; border-radius: 7px;
+    background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.25);
+    font-family: var(--font-mono); font-size: 11px;
   }
-  .stream-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .stream-prov {
-    padding: 1px 5px; border-radius: 4px;
-    background: rgba(255, 92, 53, 0.18); border: 1px solid rgba(255, 92, 53, 0.35);
-    color: #ff9478; font-family: var(--font-mono); font-size: 10px; font-weight: 700; flex: none;
-  }
-  .stream-model {
-    font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--ink);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .stream-cnt {
-    padding: 1px 6px; border-radius: 4px; background: rgba(251, 191, 36, 0.22); color: var(--warn);
-    font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; flex: none;
-  }
-
   .idle-box {
-    flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px;
     font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted);
-    border: 1px dashed rgba(255, 255, 255, 0.07); border-radius: 8px;
+    padding: 6px; border: 1px dashed rgba(255, 255, 255, 0.07); border-radius: 8px; text-align: center;
   }
-  .idle-icon { color: var(--accent); opacity: 0.7; }
 
-  .active-combo-strip {
-    flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    padding: 4px 8px; border-radius: 6px; background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.05);
-    font-family: var(--font-mono); font-size: 10px;
-  }
-  .combo-tag { color: var(--accent); font-weight: 700; letter-spacing: 0.06em; flex: none; }
-  .combo-val { color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .combo-steps { color: var(--ink-muted); white-space: nowrap; flex: none; }
-
-  /* GRID DE CONEXIONES */
   .conn-grid {
-    flex: 1; min-height: 0;
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 4px; overflow: hidden;
   }
-
   .conn-chip {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
     padding: 4px 7px; border-radius: 6px;
     background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05);
-    border-left: 2.5px solid var(--ok); min-width: 0;
+    border-left: 2.5px solid var(--warn); min-width: 0;
   }
-  .conn-chip.warn { border-left-color: var(--warn); background: rgba(251, 191, 36, 0.06); }
   .conn-chip.bad { border-left-color: var(--bad); background: rgba(248, 113, 113, 0.08); }
-
   .conn-text {
     font-family: var(--font-mono); font-size: 10.5px; color: var(--ink);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .conn-st {
-    font-family: var(--font-mono); font-size: 9px; font-weight: 700;
-    color: var(--ok); flex: none;
-  }
-  .conn-chip.warn .conn-st { color: var(--warn); }
+  .conn-st { font-family: var(--font-mono); font-size: 9px; font-weight: 700; color: var(--warn); flex: none; }
   .conn-chip.bad .conn-st { color: var(--bad); }
-
-  .hud-card[data-size="tiny"] .brand-sub,
-  .hud-card[data-size="tiny"] .active-combo-strip { display: none; }
 </style>
 
 <script>
-  const el = (id) => document.getElementById(id);
-  const card = el('nox9go-ops');
+  var el = function (id) { return document.getElementById(id); };
+  var card = el('nox9go-desc');
 
   function esc(str) {
-    return String(str ?? '')
+    var s = (str === null || str === undefined) ? '' : String(str);
+    return s
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -268,166 +179,67 @@
 
   function extractKey(data, key) {
     if (!data) return null;
-    const items = data.items || data;
-    const entry = items[key];
+    var items = data.items || data;
+    var entry = items[key];
     if (!entry) return null;
     return entry.data !== undefined ? entry.data : entry;
   }
 
-  function parseStreamItem(item) {
-    if (typeof item === 'string') {
-      const sep = item.includes('·') ? '·' : item.includes('/') ? '/' : null;
-      if (sep) {
-        const [p, ...rest] = item.split(sep);
-        return { provider: p.trim(), model: rest.join(sep).trim(), count: 1 };
-      }
-      return { provider: '', model: item.trim(), count: 1 };
-    }
-    if (!item || typeof item !== 'object') return null;
-    const count = Number(item.count ?? item.active ?? item.inFlight ?? 1) || 1;
-    let provider = item.provider || item.providerId || item.vendor || '';
-    let model = item.model || item.modelId || item.name || item.target || item.key || item.id || '';
-
-    if (!model) {
-      for (const [k, v] of Object.entries(item)) {
-        if (typeof v === 'string' && v.trim() && !['status', 'state'].includes(k)) {
-          model = v.trim();
-          break;
-        }
-      }
-    }
-    if (!provider && typeof model === 'string') {
-      const sep = model.includes('·') ? '·' : model.includes('/') ? '/' : null;
-      if (sep) {
-        const [p, ...rest] = model.split(sep);
-        provider = p.trim();
-        model = rest.join(sep).trim();
-      }
-    }
-    return { provider, model: model || 'active stream', count };
-  }
-
-  function normalizeArray(raw) {
-    if (Array.isArray(raw)) return raw;
-    if (raw && typeof raw === 'object') {
-      for (const k of ['items', 'list', 'streams', 'inFlight', 'connections', 'activeList', 'entries']) {
-        if (Array.isArray(raw[k])) return raw[k];
-      }
-      const entries = Object.entries(raw).filter(([k]) => !['active', 'total', 'errorProvider', 'problems', 'count'].includes(k));
-      if (entries.length > 0) {
-        return entries.map(([k, v]) => {
-          if (typeof v === 'number') return { target: k, count: v };
-          if (v && typeof v === 'object') return { id: k, ...v };
-          return { target: `${k}: ${v}`, count: 1 };
-        });
-      }
-    }
-    return [];
-  }
-
-  // Construye una etiqueta legible con cualquier campo útil del objeto de conexión
-  function describeConnection(c) {
-    if (typeof c === 'string') return c;
-    if (!c || typeof c !== 'object') return JSON.stringify(c);
-
-    const ignoreKeys = new Set(['isActive', 'active', 'enabled', 'disabled', 'lastError', 'error', 'status']);
-    const parts = [];
-
-    for (const [k, v] of Object.entries(c)) {
-      if (ignoreKeys.has(k) || v === null || v === undefined || typeof v === 'object') continue;
-      const val = String(v).trim();
-      if (!val) continue;
-      if (!parts.includes(val)) parts.push(val);
-    }
-
-    if (parts.length > 0) return parts.slice(0, 2).join(' · ');
-    return JSON.stringify(c);
-  }
-
   function fit() {
-    const h = card.clientHeight;
-    const w = card.clientWidth;
+    var h = card.clientHeight;
+    var w = card.clientWidth;
     card.dataset.size = h < 120 ? 'tiny' : (w > 450 && h >= 145) ? 'wide' : 'full';
-
-    const grid = el('conn-grid');
-    for (const c of grid.children) c.style.display = '';
-    let keep = grid.children.length;
-    while (keep > 0 && grid.scrollHeight > grid.clientHeight + 1) {
-      grid.children[--keep].style.display = 'none';
-    }
   }
 
   function render(data) {
-    const panel = extractKey(data, 'nox9go.panel') || {};
-    const reqData = extractKey(data, 'nox9go.requests') || panel.requests || {};
-    const flowData = extractKey(data, 'nox9go.flow') || panel.flow || {};
-    const rawConn = extractKey(data, 'nox9go.connections');
+    var panel = extractKey(data, 'nox9go.panel') || {};
+    var reqKey = extractKey(data, 'nox9go.requests') || {};
+    var connInfo = panel.connections || {};
+    var reqInfo = panel.requests || {};
 
-    const rawStreams = normalizeArray(reqData);
-    const streams = rawStreams.map(parseStreamItem).filter(Boolean);
-    const totalActive = typeof reqData.active === 'number'
-      ? reqData.active
-      : streams.reduce((sum, s) => sum + s.count, 0);
+    var total = typeof connInfo.total === 'number' ? connInfo.total : 0;
+    var problems = Array.isArray(connInfo.problems) ? connInfo.problems : [];
+    var healthy = Math.max(0, total - problems.length);
 
-    const errProv = reqData.errorProvider || '';
-    card.classList.remove('is-busy', 'is-error');
+    el('desc-fleet').textContent = healthy + '/' + total + ' OK';
+    el('desc-fleet').className = 'pill ' + (problems.length > 0 ? 'warn' : 'ok');
 
-    const infBadge = el('inflight-badge');
-    if (totalActive > 0) {
-      card.classList.add('is-busy');
-      infBadge.className = 'inflight-badge busy';
-      el('inflight-count').textContent = `${totalActive} IN FLIGHT`;
+    var errProv = reqInfo.errorProvider || '';
+    el('desc-err').textContent = errProv ? ('ERR: ' + errProv) : 'ERR: NONE';
+    el('desc-err').className = 'pill ' + (errProv ? 'bad' : 'ok');
+
+    var reqItems = Array.isArray(reqKey.items) ? reqKey.items : [];
+    var activeCnt = typeof reqInfo.active === 'number' ? reqInfo.active : reqItems.length;
+    el('desc-active-cnt').textContent = String(activeCnt);
+
+    if (reqItems.length > 0) {
+      el('desc-streams').innerHTML = reqItems.slice(0, 5).map(function (it) {
+        return '<div class="stream-row"><span>' + esc(it.label || 'stream') + '</span><span>×' + esc(it.value || 1) + '</span></div>';
+      }).join('');
     } else {
-      infBadge.className = 'inflight-badge';
-      el('inflight-count').textContent = 'IDLE';
+      el('desc-streams').innerHTML = '<div class="idle-box">' + (activeCnt > 0 ? (activeCnt + ' stream activo') : 'Sin streams en vuelo') + '</div>';
     }
 
-    const errTag = el('last-err-tag');
-    if (errProv) {
-      card.classList.add('is-error');
-      errTag.style.display = 'inline-block';
-      errTag.textContent = `ERR: ${errProv}`;
+    el('desc-prob-cnt').textContent = String(problems.length);
+    if (problems.length === 0) {
+      el('desc-conns').innerHTML = '<div class="conn-chip" style="border-left-color:var(--ok)"><span class="conn-text">Sin conexiones con problemas</span><span class="conn-st" style="color:var(--ok)">OK</span></div>';
     } else {
-      errTag.style.display = 'none';
+      el('desc-conns').innerHTML = problems.slice(0, 12).map(function (p) {
+        var r = String(p.reason || 'error').toLowerCase();
+        var cls = r === 'disabled' ? '' : 'bad';
+        return '<div class="conn-chip ' + cls + '"><span class="conn-text">' + esc(p.name || 'connection') + '</span><span class="conn-st">' + esc(r.toUpperCase()) + '</span></div>';
+      }).join('');
     }
 
-    const streamList = el('stream-list');
-    if (streams.length > 0) {
-      streamList.innerHTML = streams.slice(0, 6).map((s) => `
-        <div class="stream-row">
-          <div class="stream-left">
-            ${s.provider ? `<span class="stream-prov">${esc(s.provider)}</span>` : ''}
-            <span class="stream-model">${esc(s.model)}</span>
-          </div>
-          <span class="stream-cnt">×${s.count}</span>
-        </div>
-      `).join('');
-    } else if (totalActive > 0) {
-      streamList.innerHTML = `
-        <div class="stream-row">
-          <div class="stream-left"><span class="stream-model">Peticiones activas en curso</span></div>
-          <span class="stream-cnt">×${totalActive}</span>
-        </div>
-      `;
-    } else {
-      streamList.innerHTML = `
-        <div class="idle-box">
-          <span class="idle-icon">◈</span>
-          <span>Gateway en espera · 0 streams activos</span>
-        </div>
-      `;
-    }
+    fit();
+  }
 
-    const members = Array.isArray(flowData.members) ? flowData.members : [];
-    const activeMember = members.find(m => m.status === 'trying') || members.find(m => m.status === 'answered');
-    el('combo-val').textContent = flowData.combo
-      ? (activeMember ? `${flowData.combo} → ${activeMember.model}` : flowData.combo)
-      : 'direct routing (sin combo)';
-    el('combo-steps').textContent = members.length ? `${members.length} steps` : '';
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(card);
+  else window.addEventListener('resize', fit);
+  fit();
 
-    const connItems = normalizeArray(rawConn);
-    const parsedConns = connItems.map((c) => {
-      const isErr = Boolean(c?.lastError || c?.error);
-      const isAct = c?.isActive !== false && c?.active !== false && c?.enabled !== false;
-      const tone = isErr ? 'bad' : !isAct ? 'warn' : 'ok';
-      const stLabel
+  if (window.phonebox && typeof phonebox.on === 'function') {
+    phonebox.on('push', render);
+    if (phonebox.data) render(phonebox.data);
+  }
+</script>

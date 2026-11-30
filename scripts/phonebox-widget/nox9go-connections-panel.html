@@ -1,7 +1,5 @@
 <!--
-  NOX9GO CONNECTIONS HEALTH & FLEET MONITOR for PhoneBox
-  Pégalo íntegro en un widget Custom HTML (recomendado: 8x4 o 12x4 celdas).
-  Consume `nox9go.connections` (con fallback automático a `nox9go.panel`).
+  NOX9GO CONNECTIONS HEALTH & FLEET MONITOR for PhoneBox (Corregido)
 -->
 <div id="nox9go-conn" class="hud-card" data-size="full">
   <div class="ambient-glow"></div>
@@ -20,12 +18,11 @@
     </div>
 
     <div class="status-cluster">
-      <span class="pill ok" id="pill-active">0 ACTIVE</span>
+      <span class="pill ok" id="pill-active">0 HEALTHY</span>
       <span class="pill" id="pill-issues">0 ISSUES</span>
     </div>
   </header>
 
-  <!-- BARRA DE SALUD GLOBAL DE FLOTA -->
   <section class="fleet-bar-wrap">
     <div class="fleet-bar">
       <div class="seg-ok" id="seg-ok" style="width: 100%"></div>
@@ -34,7 +31,6 @@
     </div>
   </section>
 
-  <!-- LISTA DE CONEXIONES (PRIORIZANDO ERRORES Y DESHABILITADAS) -->
   <main class="hud-body">
     <ul class="conn-list" id="conn-list">
       <li class="healthy">
@@ -68,13 +64,8 @@
   body { font-family: var(--font-sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
 
   .hud-card {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 13px;
+    position: relative; width: 100%; height: 100%;
+    display: flex; flex-direction: column; gap: 8px; padding: 10px 13px;
     border-radius: 14px;
     background: linear-gradient(155deg, rgba(20, 23, 34, 0.88) 0%, rgba(10, 12, 18, 0.94) 100%);
     border: 1px solid var(--border);
@@ -83,48 +74,30 @@
   }
 
   .grid-overlay {
-    position: absolute;
-    inset: 0;
+    position: absolute; inset: 0;
     background-image:
       linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
       linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
-    background-size: 18px 18px;
-    pointer-events: none;
-    z-index: 0;
+    background-size: 18px 18px; pointer-events: none; z-index: 0;
   }
 
   .ambient-glow {
-    position: absolute;
-    top: -35%;
-    left: -10%;
-    width: 55%;
-    height: 80%;
+    position: absolute; top: -35%; left: -10%; width: 55%; height: 80%;
     background: radial-gradient(circle, var(--ok-glow) 0%, transparent 70%);
-    filter: blur(18px);
-    pointer-events: none;
-    z-index: 0;
-    transition: background 0.4s ease;
+    filter: blur(18px); pointer-events: none; z-index: 0; transition: background 0.4s ease;
   }
   .hud-card.has-warn .ambient-glow { background: radial-gradient(circle, var(--warn-glow) 0%, transparent 70%); }
   .hud-card.has-error .ambient-glow { background: radial-gradient(circle, var(--bad-glow) 0%, transparent 70%); }
 
   .hud-header, .fleet-bar-wrap, .hud-body { position: relative; z-index: 1; }
 
-  .hud-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex: none;
-  }
-
+  .hud-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
   .brand-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .live-beacon { position: relative; width: 9px; height: 9px; display: flex; align-items: center; justify-content: center; flex: none; }
   .live-beacon .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
   .live-beacon .ping {
     position: absolute; width: 100%; height: 100%; border-radius: 50%;
-    background: var(--ok); opacity: 0.65;
-    animation: pulse-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    background: var(--ok); opacity: 0.65; animation: pulse-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
   }
   .hud-card.has-warn .live-beacon .dot,
   .hud-card.has-warn .live-beacon .ping { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
@@ -154,121 +127,58 @@
   .pill.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
   .pill.bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.08); }
 
-  /* BARRA SEGMENTADA DE FLOTA */
   .fleet-bar-wrap { flex: none; }
   .fleet-bar {
-    height: 5px;
-    width: 100%;
-    border-radius: 99px;
-    background: rgba(255, 255, 255, 0.06);
-    overflow: hidden;
-    display: flex;
-    gap: 2px;
+    height: 5px; width: 100%; border-radius: 99px;
+    background: rgba(255, 255, 255, 0.06); overflow: hidden; display: flex; gap: 2px;
   }
   .seg-ok { height: 100%; background: var(--ok); transition: width 0.35s ease; }
   .seg-err { height: 100%; background: var(--bad); transition: width 0.35s ease; }
   .seg-off { height: 100%; background: var(--ink-muted); transition: width 0.35s ease; }
 
-  /* LISTA DE CONEXIONES */
-  .hud-body {
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-  }
+  .hud-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 
   .conn-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    overflow: hidden;
+    list-style: none; margin: 0; padding: 0;
+    display: flex; flex-direction: column; gap: 4px; overflow: hidden;
   }
   .hud-card[data-size="wide"] .conn-list {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 5px 8px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px 8px;
   }
 
   .conn-list li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 4px 8px;
-    border-radius: 7px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-left: 3px solid var(--ok);
-    min-width: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 4px 8px; border-radius: 7px;
+    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05);
+    border-left: 3px solid var(--ok); min-width: 0;
   }
-
-  .conn-left {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .prov-chip {
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: rgba(255, 92, 53, 0.14);
-    border: 1px solid rgba(255, 92, 53, 0.28);
-    color: #ff8566;
-    font-family: var(--font-mono);
-    font-size: 9.5px;
-    font-weight: 600;
-    flex: none;
-  }
-
+  .conn-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .conn-title {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--ink);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: 12px; font-weight: 600; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-
   .conn-badge {
-    font-family: var(--font-mono);
-    font-size: 9.5px;
-    font-weight: 700;
-    padding: 1px 6px;
-    border-radius: 4px;
-    white-space: nowrap;
-    flex: none;
+    font-family: var(--font-mono); font-size: 9.5px; font-weight: 700;
+    padding: 1px 6px; border-radius: 4px; white-space: nowrap; flex: none;
   }
   .conn-badge.ok { color: var(--ok); background: rgba(52, 211, 153, 0.1); }
   .conn-badge.error { color: var(--bad); background: rgba(248, 113, 113, 0.14); }
   .conn-badge.disabled { color: var(--warn); background: rgba(251, 191, 36, 0.12); }
 
-  .conn-list li.error {
-    border-left-color: var(--bad);
-    background: rgba(248, 113, 113, 0.07);
-  }
-  .conn-list li.disabled {
-    border-left-color: var(--warn);
-    background: rgba(251, 191, 36, 0.05);
-    opacity: 0.85;
-  }
-  .conn-list li.healthy {
-    border-left-color: var(--ok);
-  }
+  .conn-list li.error { border-left-color: var(--bad); background: rgba(248, 113, 113, 0.07); }
+  .conn-list li.disabled { border-left-color: var(--warn); background: rgba(251, 191, 36, 0.05); opacity: 0.85; }
+  .conn-list li.healthy { border-left-color: var(--ok); }
 
   .hud-card[data-size="tiny"] .brand-sub { display: none; }
 </style>
 
 <script>
-  const el = (id) => document.getElementById(id);
-  const card = el('nox9go-conn');
+  var el = function (id) { return document.getElementById(id); };
+  var card = el('nox9go-conn');
 
   function esc(str) {
-    return String(str ?? '')
+    var s = (str === null || str === undefined) ? '' : String(str);
+    return s
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -277,91 +187,93 @@
 
   function extractKey(data, key) {
     if (!data) return null;
-    const items = data.items || data;
-    const entry = items[key];
+    var items = data.items || data;
+    var entry = items[key];
     if (!entry) return null;
-    return entry.data || entry;
+    return entry.data !== undefined ? entry.data : entry;
   }
 
   function fit() {
-    const h = card.clientHeight;
-    const w = card.clientWidth;
+    var h = card.clientHeight;
+    var w = card.clientWidth;
     card.dataset.size = h < 110 ? 'tiny' : (w > 460 && h >= 140) ? 'wide' : 'full';
 
-    const list = el('conn-list');
-    for (const row of list.children) row.style.display = '';
-    let keep = list.children.length;
+    var list = el('conn-list');
+    for (var i = 0; i < list.children.length; i++) {
+      list.children[i].style.display = '';
+    }
+    var keep = list.children.length;
     while (keep > 0 && list.scrollHeight > list.clientHeight + 1) {
       list.children[--keep].style.display = 'none';
     }
   }
 
   function render(data) {
-    const rawConn = extractKey(data, 'nox9go.connections');
-    const panel = extractKey(data, 'nox9go.panel');
+    var rawConn = extractKey(data, 'nox9go.connections') || {};
+    var panel = extractKey(data, 'nox9go.panel') || {};
+    var panelConn = panel.connections || {};
 
-    let items = [];
-    if (Array.isArray(rawConn)) items = rawConn;
-    else if (rawConn && Array.isArray(rawConn.items)) items = rawConn.items;
-    else if (rawConn && Array.isArray(rawConn.connections)) items = rawConn.connections;
-    else if (panel && panel.connections && Array.isArray(panel.connections.problems)) {
-      items = panel.connections.problems.map(p => ({ ...p, isActive: p.isActive ?? false }));
+    var totalConns = typeof panelConn.total === 'number' ? panelConn.total : 0;
+    var rawProblems = [];
+
+    if (Array.isArray(panelConn.problems)) {
+      rawProblems = panelConn.problems;
+    } else if (Array.isArray(rawConn.items)) {
+      rawProblems = rawConn.items.map(function (it) {
+        return { name: it.label || 'connection', reason: it.value || 'error' };
+      });
     }
 
-    // Clasificar cada conexión: error > deshabilitada > saludable
-    const classified = items.map((c) => {
-      const hasErr = Boolean(c.lastError);
-      const active = c.isActive !== false;
-      const state = hasErr ? 'error' : !active ? 'disabled' : 'healthy';
-      const title = c.displayName || c.name || c.provider || 'connection';
-      const provider = c.provider && c.provider !== title ? c.provider : '';
-      return { title, provider, state, lastError: c.lastError };
+    var errCount = 0;
+    var disCount = 0;
+    var rows = [];
+
+    for (var i = 0; i < rawProblems.length; i++) {
+      var p = rawProblems[i];
+      var reason = String(p.reason || 'error').toLowerCase();
+      var isDis = reason === 'disabled';
+      if (isDis) disCount++;
+      else errCount++;
+
+      rows.push({
+        title: p.name || 'connection',
+        state: isDis ? 'disabled' : 'error',
+        badge: isDis ? 'DISABLED' : 'ERROR'
+      });
+    }
+
+    rows.sort(function (a, b) {
+      return (a.state === 'error' ? 0 : 1) - (b.state === 'error' ? 0 : 1);
     });
 
-    // Ordenar poniendo primero los errores, luego deshabilitadas y al final las sanas
-    const order = { error: 0, disabled: 1, healthy: 2 };
-    classified.sort((a, b) => order[a.state] - order[b.state]);
-
-    const errCount = classified.filter(c => c.state === 'error').length;
-    const disCount = classified.filter(c => c.state === 'disabled').length;
-    const okCount = classified.filter(c => c.state === 'healthy').length;
-    const issuesCount = errCount + disCount;
-    const total = Math.max(1, classified.length);
+    var issuesCount = errCount + disCount;
+    var okCount = Math.max(0, totalConns - issuesCount);
+    var denom = Math.max(1, totalConns || issuesCount);
 
     card.classList.remove('has-warn', 'has-error');
     if (errCount > 0) card.classList.add('has-error');
     else if (disCount > 0) card.classList.add('has-warn');
 
-    el('pill-active').textContent = `${okCount} ACTIVE`;
-    const issuePill = el('pill-issues');
-    issuePill.textContent = issuesCount > 0 ? `${issuesCount} ISSUES` : '0 ISSUES';
-    issuePill.className = `pill ${errCount > 0 ? 'bad' : disCount > 0 ? 'warn' : 'ok'}`;
+    el('pill-active').textContent = okCount + ' HEALTHY';
+    var issuePill = el('pill-issues');
+    issuePill.textContent = issuesCount + (issuesCount === 1 ? ' ISSUE' : ' ISSUES');
+    issuePill.className = 'pill ' + (errCount > 0 ? 'bad' : disCount > 0 ? 'warn' : 'ok');
 
-    el('seg-ok').style.width = `${(okCount / total) * 100}%`;
-    el('seg-err').style.width = `${(errCount / total) * 100}%`;
-    el('seg-off').style.width = `${(disCount / total) * 100}%`;
+    el('seg-ok').style.width = ((okCount / denom) * 100) + '%';
+    el('seg-err').style.width = ((errCount / denom) * 100) + '%';
+    el('seg-off').style.width = ((disCount / denom) * 100) + '%';
 
-    const list = el('conn-list');
-    if (classified.length === 0) {
-      list.innerHTML = `
-        <li class="healthy">
-          <span class="conn-left"><span class="conn-title">Todas las conexiones operativas</span></span>
-          <span class="conn-badge ok">HEALTHY</span>
-        </li>
-      `;
+    var list = el('conn-list');
+    if (rows.length === 0) {
+      list.innerHTML = '<li class="healthy"><span class="conn-left"><span class="conn-title">' +
+        esc(totalConns > 0 ? ('Todas las conexiones operativas (' + totalConns + ')') : 'Sin incidencias reportadas') +
+        '</span></span><span class="conn-badge ok">HEALTHY</span></li>';
     } else {
-      list.innerHTML = classified.slice(0, 24).map((c) => {
-        const badgeText = c.state === 'error' ? 'ERROR' : c.state === 'disabled' ? 'DISABLED' : 'ACTIVE';
-        const badgeCls = c.state === 'error' ? 'error' : c.state === 'disabled' ? 'disabled' : 'ok';
-        return `
-          <li class="${c.state}">
-            <span class="conn-left">
-              ${c.provider ? `<span class="prov-chip">${esc(c.provider)}</span>` : ''}
-              <span class="conn-title">${esc(c.title)}</span>
-            </span>
-            <span class="conn-badge ${badgeCls}">${badgeText}</span>
-          </li>
-        `;
+      list.innerHTML = rows.slice(0, 24).map(function (c) {
+        return '<li class="' + c.state + '">' +
+          '<span class="conn-left"><span class="conn-title">' + esc(c.title) + '</span></span>' +
+          '<span class="conn-badge ' + c.state + '">' + c.badge + '</span>' +
+        '</li>';
       }).join('');
     }
 
