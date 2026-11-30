@@ -33,11 +33,15 @@
 
   interface Props {
     apiKeys?: APIKey[]
+    // Set when the key list could not be read at all. The empty state then says
+    // the read failed instead of claiming there are no keys: a refused request
+    // (a read-only device credential answers 403) looked like data loss here.
+    loadError?: string | null
     onRefresh?: () => void
     onCreate?: () => void
   }
 
-  let { apiKeys = [], onRefresh, onCreate }: Props = $props()
+  let { apiKeys = [], loadError = null, onRefresh, onCreate }: Props = $props()
 
   let shownKeyIds = $state<Set<string>>(new Set())
   let copiedId = $state<string | null>(null)
@@ -278,12 +282,12 @@
 
   {#if apiKeys.length === 0}
     <div class="text-center py-12 space-y-3">
-      <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand-500/10 text-brand-500">
+      <div class="inline-flex items-center justify-center w-14 h-14 rounded-full {loadError ? 'bg-red-500/10 text-red-500' : 'bg-brand-500/10 text-brand-500'}">
         <Key class="w-7 h-7" />
       </div>
       <div class="space-y-1">
-        <p class="text-text-main font-medium text-sm">No API keys yet</p>
-        <p class="text-xs text-text-muted">Create your first API key to get started</p>
+        <p class="text-text-main font-medium text-sm">{loadError ? 'Could not load API keys' : 'No API keys yet'}</p>
+        <p class="text-xs text-text-muted">{loadError ?? 'Create your first API key to get started'}</p>
       </div>
     </div>
   {:else}
