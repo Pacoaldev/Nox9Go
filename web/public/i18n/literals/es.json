@@ -839,6 +839,7 @@
   "No activity in the selected period": "Sin actividad en el periodo seleccionado",
   "No API keys — create one in Keys page": "Sin claves API — cree una en la página Claves",
   "No API keys yet": "Aún no hay claves API",
+  "Could not load API keys": "No se pudieron cargar las claves API",
   "No authentication required": "No se requiere autenticación",
   "No automatic pings.": "Sin pings automáticos.",
   "No automatic versioned schema migration; initialize a fresh database from a compatible upstream schema.": "Sin migración automática de esquemas versionados; inicialice una base de datos nueva desde un esquema ascendente compatible.",

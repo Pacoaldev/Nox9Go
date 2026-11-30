@@ -22,6 +22,7 @@
   import type { ActiveTab } from '../lib/router'
   interface Props {
     apiKeys?: APIKey[]
+    apiKeysError?: string | null
     settings?: Settings
     onRefresh?: () => void
     navigate?: (tab: ActiveTab) => void
@@ -29,6 +30,7 @@
 
   let {
     apiKeys = [],
+    apiKeysError = null,
     settings = {},
     onRefresh,
     navigate,
@@ -760,7 +762,7 @@
   <!-- BOTTOM SECTION: API Keys. The key list lives here (issue #199) so the
        endpoint a client calls and the token that authorises it are managed in
        one place; the standalone "API Keys" tab was a duplicate of this card. -->
-  <ApiKeysTable {apiKeys} onRefresh={onRefresh} onCreate={() => (isCreateKeyOpen = true)} />
+  <ApiKeysTable {apiKeys} loadError={apiKeysError} onRefresh={onRefresh} onCreate={() => (isCreateKeyOpen = true)} />
 </div>
 
 <!-- MODAL: Create API Key -->

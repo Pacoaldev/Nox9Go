@@ -58,6 +58,10 @@
   let providerNodes = $state<ProviderNode[]>([])
   let combos = $state<Combo[]>([])
   let apiKeys = $state<APIKey[]>([])
+  // Why the key list is empty, when it is empty because the read failed. A read
+  // refused by a read-only device credential used to render as "No API keys
+  // yet", which reads as data loss; the card now reports the failure instead.
+  let apiKeysError = $state<string | null>(null)
   let settings = $state<Settings>({})
   // True once the boot fetch has resolved, so the visibility guard can tell
   // "this deployment stores no hide list" from "the list has not arrived yet".
@@ -154,7 +158,15 @@
         api.getConnections().catch(() => []),
         api.getProviderNodes().catch(() => []),
         api.getCombos().catch(() => []),
-        api.getApiKeys().catch(() => []),
+        api.getApiKeys()
+          .then((keys) => {
+            apiKeysError = null
+            return keys
+          })
+          .catch((err) => {
+            apiKeysError = err instanceof Error ? err.message : String(err)
+            return []
+          }),
         api.getSettings().catch(() => ({})),
       ])
       connections = connsRes
@@ -416,7 +428,7 @@
             {#if activeTab === 'panel'}
               <PanelView />
             {:else if activeTab === 'endpoint'}
-              <EndpointView {apiKeys} {settings} onRefresh={loadData} navigate={(tab) => navigate(tab)} />
+              <EndpointView {apiKeys} {apiKeysError} {settings} onRefresh={loadData} navigate={(tab) => navigate(tab)} />
             {:else if activeTab === 'connections'}
               <ConnectionsView
                 {connections}
