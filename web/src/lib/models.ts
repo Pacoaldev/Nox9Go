@@ -3976,156 +3976,32 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   ],
   "opencode-go": [
     {
-      "id": "deepseek-flash",
-      "name": "DeepSeek Flash"
+      "id": "beam-free",
+      "name": "Beam Free"
     },
     {
-      "id": "glm-5.3-flash",
-      "name": "GLM 5.3 Flash (Vision)"
-    },
-    {
-      "id": "glm-5.3",
-      "name": "GLM 5.3"
-    },
-    {
-      "id": "glm-5.2",
-      "name": "GLM 5.2"
-    },
-    {
-      "id": "glm-5.1",
-      "name": "GLM 5.1"
-    },
-    {
-      "id": "glm-5",
-      "name": "GLM 5"
-    },
-    {
-      "id": "kimi-k2.7-code",
-      "name": "Kimi K2.7 Code"
-    },
-    {
-      "id": "kimi-k2.6",
-      "name": "Kimi K2.6"
-    },
-    {
-      "id": "kimi-k2.5",
-      "name": "Kimi K2.5"
-    },
-    {
-      "id": "kimi-k3",
-      "name": "Kimi K3"
+      "id": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5"
     },
     {
       "id": "deepseek-v4-pro",
       "name": "DeepSeek V4 Pro"
     },
     {
-      "id": "deepseek-v4-flash",
-      "name": "DeepSeek V4 Flash"
-    },
-    {
-      "id": "deepseek-v4-flash-vision-exp",
-      "name": "DeepSeek V4 Flash Vision (Exp)"
-    },
-    {
       "id": "deepseek-v4.1-flash",
-      "name": "DeepSeek V4.1 Flash"
+      "name": "DeepSeek V4.1 Flash 1017"
     },
     {
-      "id": "longcat-2.0",
-      "name": "LongCat 2.0"
+      "id": "gemini-4-argon",
+      "name": "Gemini 4 Argon"
     },
     {
-      "id": "mimo-v2.6-flash",
-      "name": "MiMo V2.6 Flash"
+      "id": "glm-5.3",
+      "name": "GLM-5.3"
     },
     {
-      "id": "mimo-v2.6-pro",
-      "name": "MiMo V2.6 Pro"
-    },
-    {
-      "id": "mimo-v2.5",
-      "name": "MiMo V2.5"
-    },
-    {
-      "id": "mimo-v2.5-pro",
-      "name": "MiMo V2.5 Pro"
-    },
-    {
-      "id": "mimo-v2-pro",
-      "name": "MiMo V2 Pro"
-    },
-    {
-      "id": "mimo-v2-omni",
-      "name": "MiMo V2 Omni"
-    },
-    {
-      "id": "minimax-m3",
-      "name": "MiniMax M3"
-    },
-    {
-      "id": "minimax-m2.7",
-      "name": "MiniMax M2.7"
-    },
-    {
-      "id": "minimax-m2.5",
-      "name": "MiniMax M2.5"
-    },
-    {
-      "id": "space-bunny-free",
-      "name": "Space Bunny Free"
-    },
-    {
-      "id": "qwen3.8-max",
-      "name": "Qwen 3.8 Max"
-    },
-    {
-      "id": "qwen3.8-flash",
-      "name": "Qwen 3.8 Flash"
-    },
-    {
-      "id": "qwen3.7-max",
-      "name": "Qwen 3.7 Max"
-    },
-    {
-      "id": "qwen3.7-plus",
-      "name": "Qwen 3.7 Plus"
-    },
-    {
-      "id": "qwen3.6-plus",
-      "name": "Qwen 3.6 Plus"
-    },
-    {
-      "id": "qwen3.5-plus",
-      "name": "Qwen 3.5 Plus"
-    },
-    {
-      "id": "hy4-preview",
-      "name": "Hy4 Preview"
-    },
-    {
-      "id": "hy3",
-      "name": "Hy3"
-    },
-    {
-      "id": "hy3-preview",
-      "name": "Hy3 Preview"
-    },
-    {
-      "id": "omen-alpha",
-      "name": "Omen Alpha"
-    },
-    {
-      "id": "grok-4.7",
-      "name": "Grok 4.7"
-    },
-    {
-      "id": "grok-4.6",
-      "name": "Grok 4.6"
-    },
-    {
-      "id": "grok-4.5",
-      "name": "Grok 4.5"
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3-Flash"
     },
     {
       "id": "gpt-5.6-luna",
@@ -4136,6 +4012,66 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "name": "GPT-6 Luna"
     },
     {
+      "id": "grok-4.7",
+      "name": "Grok 4.7"
+    },
+    {
+      "id": "hungerg-free",
+      "name": "HungerG Free"
+    },
+    {
+      "id": "hy3",
+      "name": "Hy3"
+    },
+    {
+      "id": "hy4",
+      "name": "Hy4"
+    },
+    {
+      "id": "hy4-flash-free",
+      "name": "Hy4 flash Free"
+    },
+    {
+      "id": "hy4-preview",
+      "name": "Hy4 preview"
+    },
+    {
+      "id": "iceman-contributor-free",
+      "name": "Iceman Contributor Free"
+    },
+    {
+      "id": "kimi-k2.7-code",
+      "name": "Kimi K2.7 Code"
+    },
+    {
+      "id": "kimi-k3",
+      "name": "Kimi K3"
+    },
+    {
+      "id": "kimi-k3.1-pro",
+      "name": "Kimi K3.1 Pro"
+    },
+    {
+      "id": "longcat-2.5",
+      "name": "LongCat-2.5"
+    },
+    {
+      "id": "mimo-v2.6-flash",
+      "name": "MiMo-V2.6-Flash"
+    },
+    {
+      "id": "mimo-v2.6-pro",
+      "name": "MiMo-V2.6-Pro"
+    },
+    {
+      "id": "minimax-m3",
+      "name": "MiniMax-M3"
+    },
+    {
+      "id": "minimax-m3.1-flash",
+      "name": "MiniMax M3.1 Flash"
+    },
+    {
       "id": "muse-spark-1.2-contributor",
       "name": "Muse Spark 1.2 Contributor"
     },
@@ -4144,24 +4080,24 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "name": "Muse Spark 1.3 Contributor"
     },
     {
-      "id": "claude-haiku-5-5",
-      "name": "Claude Haiku 5.5"
+      "id": "qwen3.7-plus",
+      "name": "Qwen3.7 Plus"
     },
     {
-      "id": "gemini-4-argon-contributor",
-      "name": "Gemini 4 Argon Contributor"
+      "id": "qwen3.8-flash",
+      "name": "Qwen3.8 Flash"
     },
     {
-      "id": "longcat-2.5-preview-free",
-      "name": "LongCat 2.5 Preview (Free)"
+      "id": "qwen3.8-max",
+      "name": "Qwen3.8 Max"
+    },
+    {
+      "id": "qwen4-max",
+      "name": "Qwen4 Max"
     },
     {
       "id": "step-5-preview",
       "name": "Step 5 Preview"
-    },
-    {
-      "id": "beam-free",
-      "name": "Beam (Free)"
     }
   ],
   "oc": [

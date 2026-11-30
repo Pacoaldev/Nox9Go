@@ -2005,10 +2005,7 @@ export const PROVIDER_CATALOG: ProviderCatalogItem[] = [
     "notice": {"text":"OpenCode Go subscription: $5/mo (then 10/mo). Access to Kimi, GLM, Qwen, MiMo, MiniMax models.","apiKeyUrl":"https://opencode.ai/auth"},
     "noAuth": false,
     "serviceKinds": [
-      "llm",
-      "image",
-      "video",
-      "embedding"
+      "llm"
     ]
   },
   {

@@ -58,6 +58,25 @@ describe('providers & media separation', () => {
 
     expect(MEDIA_PROVIDER_KINDS.length >= 6).toBe(true)
   })
+  // Every kind a provider declares must be backed by at least one model of that
+  // kind in the dashboard catalog. opencode-go declared image, video and
+  // embedding with nothing registered under any of them, so each section
+  // rendered "No models registered for this kind." and the config card printed
+  // the routing alias "ocg" as if it were a model id. Its live catalogue
+  // (https://opencode.ai/zen/go/v1/models) serves chat and decision models only,
+  // and POST /v1/embeddings on that lane answers 404.
+  it('declares no kind a provider has no models for', () => {
+    for (const id of ['opencode', 'opencode-go', 'opencode-zen']) {
+      const served = PROVIDER_CATALOG.find((p) => p.id === id)?.serviceKinds ?? []
+      const registered = new Set(getModelsByProviderId(id).map((m) => m.kind ?? 'llm'))
+      for (const kind of served) {
+        expect([id, kind, registered.has(kind)]).toEqual([id, kind, true])
+      }
+    }
+    expect(getProvidersByKind('video').some((p) => p.id === 'opencode-go')).toBe(false)
+    expect(getProvidersByKind('image').some((p) => p.id === 'opencode-go')).toBe(false)
+    expect(getProvidersByKind('embedding').some((p) => p.id === 'opencode-go')).toBe(false)
+  })
 
   it('maps media router routes correctly', () => {
     expect(pathToTab('/dashboard/media-providers/embedding')).toBe('media-embedding')

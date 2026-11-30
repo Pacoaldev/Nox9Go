@@ -354,7 +354,12 @@
       return { mode: 'chat-completions', defaultModel: mediaModels[0]?.id || provider.alias || provider.id }
     }
     if (kind === 'video' || kind === 'image') {
-      return { mode: 'chat-completions', defaultModel: mediaModels[0]?.id || provider.alias || provider.id }
+      // Never fall through to the provider alias or id: those are routing prefixes,
+      // not model ids, and the card rendered "Model: ocg" for a provider with no
+      // model of this kind registered.
+      const model = mediaModels[0]?.id || customModelId
+      if (!model) return { mode: 'chat-completions' }
+      return { mode: 'chat-completions', defaultModel: model }
     }
     return null
   })
