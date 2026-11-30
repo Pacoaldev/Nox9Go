@@ -1,365 +1,845 @@
 <!--
-  NOX9GO for PhoneBox — paste this whole file into a Custom HTML widget, then
-  give the widget 12 x 4 cells in the layout editor (6 x 4 upright).
-
-  Data: scripts/phonebox-push.mjs pushes one key, `nox9go.panel`, carrying
-  health, today's totals, the live combo flow and the connections that need
-  attention.
-
-  The card measures itself and drops sections that do not fit instead of
-  clipping them: a 12 x 4 cell widget shows everything, a 4 x 2 one shows the
-  header and the totals and looks deliberate rather than broken.
+  NOX9GO TELEMETRY HUD for PhoneBox
+  Pégalo íntegro en un widget Custom HTML.
+  Tamaño recomendado: 12 x 4 celdas (o 6 x 4 en orientación vertical).
+  Compatible con la clave push `nox9go.panel` y el entorno sandbox de PhoneBox.
 -->
-<div id="nox9go" class="card" data-size="full">
-  <header>
-    <span class="brand">NOX9GO</span>
-    <span class="pills" id="pills"></span>
+<div id="nox9go" class="hud-card" data-size="full">
+  <!-- Fondo técnico sutil y brillo ambiental -->
+  <div class="ambient-glow" id="ambient-glow"></div>
+  <div class="grid-overlay"></div>
+
+  <!-- CABECERA -->
+  <header class="hud-header">
+    <div class="brand-group">
+      <div class="live-beacon" id="live-beacon">
+        <span class="ping"></span>
+        <span class="dot"></span>
+      </div>
+      <div class="brand-titles">
+        <span class="brand-name">NOX9GO</span>
+        <span class="brand-sub">AI ROUTING GATEWAY</span>
+      </div>
+    </div>
+
+    <div class="status-cluster">
+      <div class="inflight-badge" id="inflight">
+        <span class="state-dot"></span>
+        <span class="state-text">IDLE</span>
+      </div>
+      <div class="pills" id="pills"></div>
+    </div>
   </header>
 
-  <div class="body">
-  <section class="totals">
-    <div class="figure">
-      <span class="value" id="requests">—</span>
-      <span class="label">requests today</span>
-    </div>
-    <div class="tokens">
-      <div><span class="num" id="tokens-in">—</span><span class="label">in</span></div>
-      <div><span class="num" id="tokens-out">—</span><span class="label">out</span></div>
-    </div>
-    <div class="inflight" id="inflight"></div>
-  </section>
+  <!-- CUERPO PRINCIPAL -->
+  <main class="hud-body">
+    <!-- COLUMNA IZQUIERDA: MÉTRICAS Y TELEMETRÍA -->
+    <section class="telemetry-pane">
+      <div class="kpi-hero">
+        <div class="kpi-top">
+          <span class="micro-label">REQUESTS TODAY</span>
+          <span class="kpi-tag">24H</span>
+        </div>
+        <div class="kpi-value" id="requests">—</div>
+      </div>
 
-  <section class="flow">
-    <div class="flow-head">
-      <span class="combo" id="combo">no combo in use</span>
-      <span class="flow-meta" id="flow-meta"></span>
-    </div>
-    <ul class="members" id="members"></ul>
-  </section>
+      <div class="token-matrix">
+        <div class="token-box in">
+          <div class="token-head">
+            <span class="arrow">↓</span>
+            <span class="micro-label">PROMPT IN</span>
+          </div>
+          <div class="token-num" id="tokens-in">—</div>
+        </div>
 
-  <footer id="connections"></footer>
-  </div>
+        <div class="token-box out">
+          <div class="token-head">
+            <span class="arrow">↑</span>
+            <span class="micro-label">COMPL OUT</span>
+          </div>
+          <div class="token-num" id="tokens-out">—</div>
+        </div>
+      </div>
+
+      <!-- Barra de proporción visual Input vs Output -->
+      <div class="ratio-bar-wrap" id="ratio-wrap" title="Proporción Tokens In / Out">
+        <div class="ratio-bar">
+          <div class="ratio-in" id="ratio-in" style="width: 50%"></div>
+          <div class="ratio-out" id="ratio-out" style="width: 50%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLUMNA DERECHA: FLUJO DE COMBO ACTIVO -->
+    <section class="flow-pane">
+      <div class="flow-header">
+        <div class="combo-title-wrap">
+          <span class="flow-icon">⚡</span>
+          <span class="combo-name" id="combo">no combo in use</span>
+        </div>
+        <span class="flow-meta" id="flow-meta">standby</span>
+      </div>
+
+      <ul class="members-list" id="members"></ul>
+    </section>
+  </main>
+
+  <!-- PIE: SALUD DE CONEXIONES / CIRCUIT BREAKERS -->
+  <footer class="hud-footer" id="connections">
+    <div class="conn-status">
+      <span class="conn-indicator ok"></span>
+      <span class="conn-label">WAITING FOR TELEMETRY</span>
+    </div>
+  </footer>
 </div>
 
 <style>
   :root {
-    --ink: #e9e9ef;
-    --muted: #8d8f9c;
-    --line: rgba(255, 255, 255, 0.08);
+    --bg-glass: rgba(13, 15, 22, 0.72);
     --surface: rgba(255, 255, 255, 0.035);
+    --surface-hover: rgba(255, 255, 255, 0.06);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-bright: rgba(255, 255, 255, 0.16);
+
+    --ink: #f4f5f8;
+    --ink-dim: #9aa0b2;
+    --ink-muted: #646a7d;
+
     --accent: #ff5c35;
-    --ok: #4ade80;
+    --accent-glow: rgba(255, 92, 53, 0.25);
+    --cyan: #38bdf8;
+    --purple: #a78bfa;
+    --ok: #34d399;
+    --ok-glow: rgba(52, 211, 153, 0.22);
     --warn: #fbbf24;
+    --warn-glow: rgba(251, 191, 36, 0.25);
     --bad: #f87171;
+    --bad-glow: rgba(248, 113, 113, 0.25);
+
+    --font-sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: transparent; }
-  body {
-    font-family: Inter, "Segoe UI", system-ui, sans-serif;
-    color: var(--ink);
-    -webkit-font-smoothing: antialiased;
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
     overflow: hidden;
   }
-  .card {
+
+  body {
+    font-family: var(--font-sans);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* CONTENEDOR PRINCIPAL */
+  .hud-card {
+    position: relative;
+    width: 100%;
     height: 100%;
     display: flex;
     flex-direction: column;
+    justify-content: space-between;
     gap: 8px;
-    padding: 10px 12px;
+    padding: 10px 13px;
+    border-radius: 14px;
+    background: linear-gradient(155deg, rgba(20, 23, 34, 0.85) 0%, rgba(10, 12, 18, 0.92) 100%);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     overflow: hidden;
   }
-  /* Sections the widget has no room for are removed, never clipped. */
-  .card[data-size="tiny"] .flow,
-  .card[data-size="tiny"] footer { display: none; }
-  .card[data-size="small"] .flow { display: none; }
 
-  header {
+  /* Malla técnica de fondo */
+  .grid-overlay {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+    background-size: 18px 18px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Resplandor dinámico según estado del gateway */
+  .ambient-glow {
+    position: absolute;
+    top: -35%;
+    left: -15%;
+    width: 55%;
+    height: 80%;
+    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
+    filter: blur(18px);
+    pointer-events: none;
+    z-index: 0;
+    transition: background 0.5s ease;
+  }
+  .hud-card.is-busy .ambient-glow {
+    background: radial-gradient(circle, var(--warn-glow) 0%, transparent 70%);
+  }
+  .hud-card.is-error .ambient-glow {
+    background: radial-gradient(circle, var(--bad-glow) 0%, transparent 70%);
+  }
+
+  .hud-header, .hud-body, .hud-footer {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* CABECERA */
+  .hud-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
+    flex: none;
+  }
+
+  .brand-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .live-beacon {
+    position: relative;
+    width: 9px;
+    height: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .live-beacon .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 8px var(--ok);
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  .live-beacon .ping {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: var(--ok);
+    opacity: 0.65;
+    animation: pulse-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  }
+  .hud-card.is-busy .live-beacon .dot,
+  .hud-card.is-busy .live-beacon .ping {
+    background: var(--warn);
+    box-shadow: 0 0 8px var(--warn);
+    animation-duration: 1s;
+  }
+  .hud-card.is-error .live-beacon .dot,
+  .hud-card.is-error .live-beacon .ping {
+    background: var(--bad);
+    box-shadow: 0 0 8px var(--bad);
+  }
+
+  @keyframes pulse-ring {
+    0% { transform: scale(0.8); opacity: 0.75; }
+    80%, 100% { transform: scale(2.3); opacity: 0; }
+  }
+
+  .brand-titles {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    min-width: 0;
+  }
+  .brand-name {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    background: linear-gradient(90deg, #ff7854 0%, #ff4d24 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .brand-sub {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  .status-cluster {
+    display: flex;
+    align-items: center;
     gap: 6px;
     flex: none;
   }
-  .brand {
-    font-size: 12.5px;
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    color: var(--accent);
+
+  .inflight-badge {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--ink-dim);
   }
-  .pills { display: flex; gap: 5px; font-size: 11px; }
+  .inflight-badge .state-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--ink-muted);
+  }
+  .inflight-badge.busy {
+    color: var(--warn);
+    border-color: rgba(251, 191, 36, 0.35);
+    background: rgba(251, 191, 36, 0.08);
+  }
+  .inflight-badge.busy .state-dot {
+    background: var(--warn);
+    box-shadow: 0 0 6px var(--warn);
+  }
+  .inflight-badge.failed {
+    color: var(--bad);
+    border-color: rgba(248, 113, 113, 0.35);
+    background: rgba(248, 113, 113, 0.08);
+  }
+  .inflight-badge.failed .state-dot {
+    background: var(--bad);
+  }
+
+  .pills {
+    display: flex;
+    gap: 4px;
+  }
   .pill {
-    padding: 1px 6px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
+    padding: 2px 6px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
     background: var(--surface);
-    color: var(--muted);
-    font-family: ui-monospace, "JetBrains Mono", monospace;
+    color: var(--ink-dim);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.03em;
     white-space: nowrap;
   }
-  .pill.ok { color: var(--ok); border-color: rgba(74, 222, 128, 0.35); }
-  .pill.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); }
-  .pill.bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.35); }
+  .pill.ok {
+    color: var(--ok);
+    border-color: rgba(52, 211, 153, 0.3);
+    background: rgba(52, 211, 153, 0.07);
+  }
+  .pill.warn {
+    color: var(--warn);
+    border-color: rgba(251, 191, 36, 0.3);
+    background: rgba(251, 191, 36, 0.07);
+  }
+  .pill.bad {
+    color: var(--bad);
+    border-color: rgba(248, 113, 113, 0.35);
+    background: rgba(248, 113, 113, 0.08);
+  }
 
-  /* One column in a small widget, two in a wide one: a single stretched row
-     across twelve cells left the numbers floating with nothing between them. */
-  .body {
+  /* CUERPO ADAPTATIVO */
+  .hud-body {
     flex: 1;
     min-height: 0;
     display: grid;
     grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto 1fr;
     gap: 8px;
     overflow: hidden;
   }
-  .card[data-size="full"] .body {
-    grid-template-columns: minmax(120px, 0.72fr) 1.28fr;
-    grid-template-rows: 1fr auto;
-    column-gap: 14px;
-  }
-  .card[data-size="full"] .totals {
-    /* Top-aligned, not centred: the big number sits level with the combo name
-       instead of floating in the middle of a column the right side does not use. */
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
-    gap: 6px;
-  }
-  .card[data-size="full"] footer { grid-column: 1 / -1; }
 
-  .totals {
-    flex: none;
+  .hud-card[data-size="full"] .hud-body {
+    grid-template-columns: minmax(145px, 0.78fr) 1.22fr;
+    grid-template-rows: 1fr;
+    column-gap: 12px;
+  }
+
+  /* PANEL IZQUIERDO: MÉTRICAS */
+  .telemetry-pane {
     display: flex;
-    align-items: flex-end;
+    flex-direction: column;
     justify-content: space-between;
-    gap: 10px;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.06);
     min-width: 0;
   }
-  .figure { display: flex; flex-direction: column; line-height: 1.05; }
-  .figure .value {
-    /* Grows with the widget, so a short one is not a stamp in a big field. */
-    font-size: clamp(20px, calc(var(--card-h, 120px) * 0.26), 40px);
-    font-weight: 600;
-    font-family: ui-monospace, "JetBrains Mono", monospace;
-    letter-spacing: -0.02em;
-  }
-  .tokens { display: flex; gap: 12px; }
-  .card[data-size="full"] .tokens > div { align-items: flex-start; }
-  .tokens > div { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
-  .tokens .num { font-size: 17px; font-family: ui-monospace, "JetBrains Mono", monospace; }
-  .label {
-    font-size: 10.5px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-  .inflight {
-    font-size: 11px;
-    font-family: ui-monospace, "JetBrains Mono", monospace;
-    color: var(--muted);
-    text-align: right;
-    white-space: nowrap;
-  }
-  .inflight .busy { color: var(--warn); }
-  .inflight .failed { color: var(--bad); }
 
-  .flow {
-    flex: 1;
-    min-height: 0;
+  .kpi-hero {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding-top: 7px;
-    border-top: 1px solid var(--line);
-    overflow: hidden;
+    gap: 2px;
   }
-  .flow-head {
+  .kpi-top {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    flex: none;
   }
-  .combo {
+  .micro-label {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+  }
+  .kpi-tag {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: rgba(255, 92, 53, 0.14);
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .kpi-value {
+    font-family: var(--font-mono);
+    font-size: clamp(22px, calc(var(--card-h, 150px) * 0.24), 38px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+  }
+
+  .token-matrix {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .token-box {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px 7px;
+    border-radius: 7px;
+    background: rgba(0, 0, 0, 0.24);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+  .token-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .token-box.in .arrow { color: var(--cyan); font-size: 10px; font-weight: 700; }
+  .token-box.out .arrow { color: var(--purple); font-size: 10px; font-weight: 700; }
+  .token-num {
+    font-family: var(--font-mono);
     font-size: 14px;
     font-weight: 600;
+    color: var(--ink);
+  }
+
+  .ratio-bar-wrap {
+    display: flex;
+    flex-direction: column;
+  }
+  .ratio-bar {
+    height: 4px;
+    width: 100%;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.07);
+    overflow: hidden;
+    display: flex;
+    gap: 2px;
+  }
+  .ratio-in {
+    height: 100%;
+    background: linear-gradient(90deg, #0284c7, var(--cyan));
+    border-radius: 99px;
+    transition: width 0.4s ease;
+  }
+  .ratio-out {
+    height: 100%;
+    background: linear-gradient(90deg, var(--purple), #c084fc);
+    border-radius: 99px;
+    transition: width 0.4s ease;
+  }
+
+  /* PANEL DERECHO: FLUJO Y PROVEEDORES */
+  .flow-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .flow-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    flex: none;
+  }
+  .combo-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .flow-icon {
+    font-size: 11px;
+    color: var(--accent);
+  }
+  .combo-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: var(--ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .flow-meta {
-    font-size: 11px;
-    font-family: ui-monospace, "JetBrains Mono", monospace;
-    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-dim);
     white-space: nowrap;
+    flex: none;
   }
-  .members {
+
+  .members-list {
     list-style: none;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
     overflow: hidden;
   }
-  .members li {
+
+  .members-list li {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 2px 7px;
+    padding: 4px 8px;
     border-radius: 7px;
-    background: var(--surface);
-    font-size: 12.5px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    border-left: 3px solid transparent;
+    font-size: 12px;
+    transition: background 0.2s, border-color 0.2s;
   }
-  .members .who { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
-  .members .who .provider { color: var(--accent); font-family: ui-monospace, monospace; font-size: 11px; }
-  .members .who .model { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .members .state {
-    font-family: ui-monospace, monospace;
-    font-size: 11px;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-  .members li.trying { border-left: 2px solid var(--warn); }
-  .members li.answered .state { color: var(--ok); }
-  .members li.failed { border-left: 2px solid var(--bad); }
-  .members li.failed .state { color: var(--bad); }
-  .members li.unused { opacity: 0.5; }
 
-  footer {
+  .members-list .who {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .provider-badge {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255, 92, 53, 0.14);
+    border: 1px solid rgba(255, 92, 53, 0.28);
+    color: #ff8566;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: lowercase;
+    flex: none;
+  }
+  .model-name {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .member-state {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    flex: none;
+  }
+
+  /* Estados de cada miembro en la ruta */
+  .members-list li.trying {
+    border-left-color: var(--warn);
+    background: rgba(251, 191, 36, 0.07);
+  }
+  .members-list li.trying .member-state {
+    color: var(--warn);
+  }
+  .members-list li.answered {
+    border-left-color: var(--ok);
+    background: rgba(52, 211, 153, 0.06);
+  }
+  .members-list li.answered .member-state {
+    color: var(--ok);
+  }
+  .members-list li.failed {
+    border-left-color: var(--bad);
+    background: rgba(248, 113, 113, 0.07);
+  }
+  .members-list li.failed .member-state {
+    color: var(--bad);
+  }
+  .members-list li.unused {
+    opacity: 0.45;
+  }
+
+  /* PIE DE TARJETA */
+  .hud-footer {
     flex: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
     padding-top: 6px;
-    border-top: 1px solid var(--line);
-    font-size: 11px;
-    color: var(--muted);
-    font-family: ui-monospace, monospace;
-    white-space: nowrap;
-    overflow: hidden;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
   }
-  footer .names { overflow: hidden; text-overflow: ellipsis; }
-  footer .count.ok { color: var(--ok); }
-  footer .count.warn { color: var(--warn); }
+  .conn-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  .conn-indicator {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ok);
+  }
+  .conn-indicator.ok { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .conn-indicator.warn { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+  .conn-label.ok { color: var(--ok); font-weight: 600; }
+  .conn-label.warn { color: var(--warn); font-weight: 600; }
+
+  .conn-names {
+    color: var(--ink-dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ADAPTACIÓN RESPONSIVE POR TAMAÑO DE CELDA */
+  .hud-card[data-size="tiny"] .flow-pane,
+  .hud-card[data-size="tiny"] .hud-footer,
+  .hud-card[data-size="tiny"] .ratio-bar-wrap,
+  .hud-card[data-size="tiny"] .brand-sub {
+    display: none;
+  }
+  .hud-card[data-size="tiny"] .telemetry-pane {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 8px;
+  }
+
+  .hud-card[data-size="small"] .flow-pane,
+  .hud-card[data-size="small"] .brand-sub {
+    display: none;
+  }
+  .hud-card[data-size="small"] .telemetry-pane {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .hud-card[data-size="small"] .ratio-bar-wrap {
+    display: none;
+  }
 </style>
 
 <script>
-  const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
-  const el = (id) => document.getElementById(id)
-  const card = el('nox9go')
+  const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+  const el = (id) => document.getElementById(id);
+  const card = el('nox9go');
 
-  /**
-   * Fits the card to the cells it was given.
-   *
-   * The editor allows any size, and a widget that hides its lower half behind
-   * `overflow: hidden` looks broken rather than small. Three steps: totals only,
-   * totals plus flow, everything, with a guard row for the members measured
-   * against the height actually available.
-   */
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   function fit() {
-    const height = card.clientHeight
-    card.style.setProperty('--card-h', height + 'px')
-    card.dataset.size = height < 108 ? 'tiny' : height < 176 ? 'small' : 'full'
-    // Rows are dropped from the end until the list stops clipping, measured from
-    // the real layout: the old form divided the card height by a hard-coded 19px
-    // row, so raising the font size left the last row cut in half.
-    const list = el('members')
-    for (const row of list.children) row.style.display = ''
-    let keep = list.children.length
+    const height = card.clientHeight;
+    card.style.setProperty('--card-h', height + 'px');
+    card.dataset.size = height < 112 ? 'tiny' : height < 182 ? 'small' : 'full';
+
+    const list = el('members');
+    for (const row of list.children) row.style.display = '';
+    let keep = list.children.length;
     while (keep > 0 && list.scrollHeight > list.clientHeight + 1) {
-      list.children[--keep].style.display = 'none'
+      list.children[--keep].style.display = 'none';
     }
   }
 
-  /** Reads the panel payload out of whatever shape the push event carries. */
   function payloadOf(data) {
-    if (!data) return null
-    const items = data.items || data
-    const entry = items['nox9go.panel']
-    if (!entry) return null
-    return entry.data || entry
+    if (!data) return null;
+    const items = data.items || data;
+    const entry = items['nox9go.panel'];
+    if (!entry) return null;
+    return entry.data || entry;
   }
 
-  const seconds = (ms) => (ms ? (Math.round(ms / 100) / 10).toFixed(1) + 's' : '')
+  const seconds = (ms) => (ms ? (Math.round(ms / 100) / 10).toFixed(1) + 's' : '');
 
   function render(data) {
-    const panel = payloadOf(data)
+    const panel = payloadOf(data);
     if (!panel) {
-      el('pills').innerHTML = '<span class="pill bad">bridge down</span>'
-      fit()
-      return
+      card.classList.add('is-error');
+      card.classList.remove('is-busy');
+      el('pills').innerHTML = '<span class="pill bad">BRIDGE DOWN</span>';
+      fit();
+      return;
     }
 
-    const health = panel.health || {}
+    // Salud de DB y Túnel
+    const health = panel.health || {};
+    const dbOk = Boolean(health.database);
+    const tunnelState = health.tunnel || 'off';
+    const tunnelClass = tunnelState === 'up' ? 'ok' : tunnelState === 'stopped' ? 'warn' : '';
+
     el('pills').innerHTML = [
-      '<span class="pill ' + (health.database ? 'ok' : 'bad') + '">' + (health.database ? 'db ok' : 'db down') + '</span>',
-      '<span class="pill ' + (health.tunnel === 'up' ? 'ok' : health.tunnel === 'stopped' ? 'warn' : '') + '">tunnel ' + (health.tunnel || 'off') + '</span>',
-    ].join('')
+      `<span class="pill ${dbOk ? 'ok' : 'bad'}">${dbOk ? 'DB OK' : 'DB DOWN'}</span>`,
+      `<span class="pill ${tunnelClass}">TUNNEL ${esc(tunnelState).toUpperCase()}</span>`
+    ].join('');
 
-    const today = panel.today || {}
-    el('requests').textContent = compact.format(today.requests || 0)
-    el('tokens-in').textContent = compact.format(today.promptTokens || 0)
-    el('tokens-out').textContent = compact.format(today.completionTokens || 0)
+    // Totales y barra de proporción In / Out
+    const today = panel.today || {};
+    const reqCount = today.requests || 0;
+    const pTokens = today.promptTokens || 0;
+    const cTokens = today.completionTokens || 0;
+    const totalTokens = pTokens + cTokens;
 
-    const inflight = panel.requests || {}
-    el('inflight').innerHTML = inflight.active
-      ? '<span class="busy">' + inflight.active + ' in flight</span>'
-      : inflight.errorProvider
-        ? '<span class="failed">' + inflight.errorProvider + '</span>'
-        : 'idle'
+    el('requests').textContent = compact.format(reqCount);
+    el('tokens-in').textContent = compact.format(pTokens);
+    el('tokens-out').textContent = compact.format(cTokens);
 
-    const flow = panel.flow || {}
-    el('combo').textContent = flow.combo || 'no combo in use'
+    if (totalTokens > 0) {
+      const inPct = Math.max(8, Math.min(92, Math.round((pTokens / totalTokens) * 100)));
+      el('ratio-in').style.width = inPct + '%';
+      el('ratio-out').style.width = (100 - inPct) + '%';
+    } else {
+      el('ratio-in').style.width = '50%';
+      el('ratio-out').style.width = '50%';
+    }
+
+    // Estado In-Flight y clases globales del HUD
+    const inflight = panel.requests || {};
+    const infEl = el('inflight');
+    card.classList.remove('is-busy', 'is-error');
+
+    if (inflight.active) {
+      card.classList.add('is-busy');
+      infEl.className = 'inflight-badge busy';
+      infEl.innerHTML = `<span class="state-dot"></span><span class="state-text">${inflight.active} IN FLIGHT</span>`;
+    } else if (inflight.errorProvider) {
+      card.classList.add('is-error');
+      infEl.className = 'inflight-badge failed';
+      infEl.innerHTML = `<span class="state-dot"></span><span class="state-text">ERR: ${esc(inflight.errorProvider)}</span>`;
+    } else {
+      infEl.className = 'inflight-badge';
+      infEl.innerHTML = `<span class="state-dot"></span><span class="state-text">IDLE</span>`;
+    }
+
+    // Flujo de combo y miembros
+    const flow = panel.flow || {};
+    el('combo').textContent = flow.combo || 'no combo in use';
     el('flow-meta').textContent = flow.combo
-      ? (flow.trying || 0) + ' trying · ' + (flow.remaining || 0) + ' remaining'
-      : ''
+      ? `${flow.trying || 0} trying · ${flow.remaining || 0} left`
+      : 'standby';
 
-    // Members that did something first, then a few that did not: a widget with
-    // room for four rows must not burn them on seats nobody used.
-    const members = flow.members || []
-    const shown = members.filter((row) => row.status !== 'unused')
+    const members = flow.members || [];
+    const shown = members
+      .filter((row) => row.status !== 'unused')
       .concat(members.filter((row) => row.status === 'unused'))
-      // Rendered, not capped: fit() drops what the card cannot hold, so a taller
-      // card now shows more members instead of leaving the space empty.
-      .slice(0, 12)
-    el('members').innerHTML = shown.map((row) => {
-      const state = row.status === 'trying' ? 'trying'
-        : row.status === 'answered' ? seconds(row.latencyMs) || 'answered'
-        : row.status === 'failed' ? 'failed'
-        : 'not used'
-      return '<li class="' + row.status + '">' +
-        '<span class="who">' +
-          (row.provider ? '<span class="provider">' + row.provider + '</span>' : '') +
-          '<span class="model">' + (row.model || '') + '</span>' +
-        '</span>' +
-        '<span class="state">' + state + '</span>' +
-      '</li>'
-    }).join('')
+      .slice(0, 12);
 
-    const connections = panel.connections || {}
-    const problems = connections.problems || []
-    el('connections').innerHTML =
-      '<span class="count ' + (problems.length ? 'warn' : 'ok') + '">' +
-        (problems.length ? problems.length + ' need attention' : 'all healthy') +
-      '</span>' +
-      '<span class="names">' + problems.map((item) => item.name).slice(0, 2).join(' · ') + '</span>'
+    if (shown.length === 0) {
+      el('members').innerHTML = `<li class="unused"><span class="who"><span class="model-name">Sin actividad reciente en ruta</span></span><span class="member-state">—</span></li>`;
+    } else {
+      el('members').innerHTML = shown.map((row) => {
+        const st = row.status || 'unused';
+        let stateLabel = 'IDLE';
+        let icon = '○';
+        if (st === 'trying') {
+          stateLabel = 'TRYING';
+          icon = '◌';
+        } else if (st === 'answered') {
+          stateLabel = seconds(row.latencyMs) || 'OK';
+          icon = '●';
+        } else if (st === 'failed') {
+          stateLabel = 'FAILED';
+          icon = '✕';
+        }
 
-    fit()
+        return `
+          <li class="${esc(st)}">
+            <span class="who">
+              ${row.provider ? `<span class="provider-badge">${esc(row.provider)}</span>` : ''}
+              <span class="model-name">${esc(row.model || '')}</span>
+            </span>
+            <span class="member-state">${icon} ${esc(stateLabel)}</span>
+          </li>
+        `;
+      }).join('');
+    }
+
+    // Pie de conexiones / alertas
+    const connections = panel.connections || {};
+    const problems = connections.problems || [];
+    const hasWarn = problems.length > 0;
+    const names = problems.map((item) => esc(item.name)).slice(0, 3).join(' · ');
+
+    el('connections').innerHTML = `
+      <div class="conn-status">
+        <span class="conn-indicator ${hasWarn ? 'warn' : 'ok'}"></span>
+        <span class="conn-label ${hasWarn ? 'warn' : 'ok'}">
+          ${hasWarn ? `${problems.length} NEED ATTENTION` : 'ALL PROVIDERS HEALTHY'}
+        </span>
+      </div>
+      <span class="conn-names">${names}</span>
+    `;
+
+    fit();
   }
 
-  if (window.ResizeObserver) new ResizeObserver(fit).observe(card)
-  else window.addEventListener('resize', fit)
-  fit()
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(card);
+  else window.addEventListener('resize', fit);
+  fit();
 
-  // The sandbox hands every update through window.phonebox; opened elsewhere, the
-  // card still lays out so its design can be checked without a phone.
   if (window.phonebox && typeof phonebox.on === 'function') {
-    phonebox.on('push', render)
-    if (phonebox.data) render(phonebox.data)
+    phonebox.on('push', render);
+    if (phonebox.data) render(phonebox.data);
   } else {
-    el('pills').innerHTML = '<span class="pill">waiting for data</span>'
+    el('pills').innerHTML = '<span class="pill">SYNCING</span>';
   }
 </script>

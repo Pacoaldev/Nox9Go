@@ -1,0 +1,453 @@
+<!--
+  NOX9GO LIVE OPERATIONS & ROUTING HUD for PhoneBox
+  Construido sobre el esquema exacto de `scripts/phonebox-push.mjs`:
+  - `nox9go.panel` (health, today, requests, flow.members, connections.total/problems)
+  - `nox9go.requests` (`items`: { label: "prov · model", value: count })
+  - `nox9go.flow` (`value`, `sub`, `items`)
+  - `nox9go.connections` (`value`, `sub`, `items`)
+-->
+<div id="nox9go-ops" class="hud-card" data-size="full">
+  <div class="ambient-glow"></div>
+  <div class="grid-overlay"></div>
+
+  <header class="hud-header">
+    <div class="brand-group">
+      <div class="live-beacon">
+        <span class="ping"></span>
+        <span class="dot"></span>
+      </div>
+      <div class="brand-titles">
+        <span class="brand-name">NOX9GO</span>
+        <span class="brand-sub">LIVE ROUTING &amp; FLEET</span>
+      </div>
+    </div>
+
+    <div class="status-cluster">
+      <div class="inflight-badge" id="inflight-badge">
+        <span class="state-dot"></span>
+        <span id="inflight-count">0 IN FLIGHT</span>
+      </div>
+      <span class="pill ok" id="pill-fleet">0 CONN</span>
+      <span class="pill" id="pill-sys">SYNC</span>
+    </div>
+  </header>
+
+  <main class="hud-body">
+    <!-- IZQUIERDA: IN-FLIGHT + ESTADO DE COMBO / RUTA -->
+    <section class="pane left-pane">
+      <div class="pane-head">
+        <span class="micro-label">ACTIVE REQUESTS</span>
+        <span class="err-tag" id="err-prov-tag" style="display:none;"></span>
+      </div>
+
+      <div class="active-list" id="active-list">
+        <div class="idle-box">
+          <span class="idle-icon">◈</span>
+          <span>Sin peticiones en vuelo</span>
+        </div>
+      </div>
+
+      <div class="route-box">
+        <div class="route-top">
+          <span class="route-label">ROUTE MODE</span>
+          <span class="route-sub" id="route-sub">direct</span>
+        </div>
+        <div class="route-name" id="route-name">no combo in use</div>
+      </div>
+    </section>
+
+    <!-- DERECHA: MIEMBROS DEL FLUJO / CONEXIONES CON ATENCIÓN -->
+    <section class="pane right-pane">
+      <div class="pane-head">
+        <span class="micro-label" id="right-title">COMBO &amp; ATTENTION</span>
+        <span class="micro-label" id="right-meta">0 ISSUES</span>
+      </div>
+
+      <ul class="feed-list" id="feed-list"></ul>
+    </section>
+  </main>
+</div>
+
+<style>
+  :root {
+    --surface: rgba(255, 255, 255, 0.035);
+    --border: rgba(255, 255, 255, 0.09);
+    --ink: #f4f5f8;
+    --ink-dim: #9aa0b2;
+    --ink-muted: #646a7d;
+    --accent: #ff5c35;
+    --accent-glow: rgba(255, 92, 53, 0.22);
+    --ok: #34d399;
+    --ok-glow: rgba(52, 211, 153, 0.2);
+    --warn: #fbbf24;
+    --warn-glow: rgba(251, 191, 36, 0.26);
+    --bad: #f87171;
+    --bad-glow: rgba(248, 113, 113, 0.26);
+    --font-sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+  body { font-family: var(--font-sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  .hud-card {
+    position: relative; width: 100%; height: 100%;
+    display: flex; flex-direction: column; gap: 8px; padding: 10px 13px;
+    border-radius: 14px;
+    background: linear-gradient(155deg, rgba(20, 23, 34, 0.9) 0%, rgba(10, 12, 18, 0.95) 100%);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+
+  .grid-overlay {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+    background-size: 18px 18px; pointer-events: none; z-index: 0;
+  }
+
+  .ambient-glow {
+    position: absolute; top: -35%; left: -10%; width: 55%; height: 80%;
+    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
+    filter: blur(18px); pointer-events: none; z-index: 0; transition: background 0.4s ease;
+  }
+  .hud-card.is-busy .ambient-glow { background: radial-gradient(circle, var(--warn-glow) 0%, transparent 70%); }
+  .hud-card.is-error .ambient-glow { background: radial-gradient(circle, var(--bad-glow) 0%, transparent 70%); }
+
+  .hud-header, .hud-body { position: relative; z-index: 1; }
+
+  .hud-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
+  .brand-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .live-beacon { position: relative; width: 9px; height: 9px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .live-beacon .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .live-beacon .ping {
+    position: absolute; width: 100%; height: 100%; border-radius: 50%;
+    background: var(--ok); opacity: 0.65; animation: pulse-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  }
+  .hud-card.is-busy .live-beacon .dot,
+  .hud-card.is-busy .live-beacon .ping { background: var(--warn); box-shadow: 0 0 8px var(--warn); animation-duration: 0.9s; }
+  .hud-card.is-error .live-beacon .dot,
+  .hud-card.is-error .live-beacon .ping { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+
+  @keyframes pulse-ring {
+    0% { transform: scale(0.8); opacity: 0.75; }
+    80%, 100% { transform: scale(2.3); opacity: 0; }
+  }
+
+  .brand-titles { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+  .brand-name {
+    font-size: 13px; font-weight: 800; letter-spacing: 0.16em;
+    background: linear-gradient(90deg, #ff7854 0%, #ff4d24 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .brand-sub { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.1em; color: var(--ink-muted); white-space: nowrap; }
+
+  .status-cluster { display: flex; align-items: center; gap: 5px; flex: none; }
+  .inflight-badge {
+    display: flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 6px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border);
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--ink-dim);
+  }
+  .inflight-badge .state-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink-muted); }
+  .inflight-badge.busy { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.1); }
+  .inflight-badge.busy .state-dot { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+
+  .pill {
+    padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--ink-dim);
+    font-family: var(--font-mono); font-size: 10px; font-weight: 600; white-space: nowrap;
+  }
+  .pill.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.3); background: rgba(52, 211, 153, 0.08); }
+  .pill.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
+  .pill.bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.08); }
+
+  .hud-body {
+    flex: 1; min-height: 0;
+    display: grid; grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 8px; overflow: hidden;
+  }
+  .hud-card[data-size="wide"] .hud-body {
+    grid-template-columns: 0.92fr 1.08fr; grid-template-rows: 1fr; column-gap: 10px;
+  }
+
+  .pane {
+    display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.06);
+    min-height: 0; overflow: hidden;
+  }
+
+  .pane-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-bottom: 5px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); flex: none;
+  }
+
+  .micro-label {
+    font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
+    letter-spacing: 0.09em; color: var(--ink-muted); text-transform: uppercase;
+  }
+
+  .err-tag {
+    font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
+    color: var(--bad); background: rgba(248, 113, 113, 0.14); border: 1px solid rgba(248, 113, 113, 0.32); white-space: nowrap;
+  }
+
+  .active-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+  .active-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 5px 8px; border-radius: 7px;
+    background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.25); border-left: 3px solid var(--warn);
+    min-width: 0;
+  }
+  .active-label {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .active-cnt {
+    padding: 1px 6px; border-radius: 4px; background: rgba(251, 191, 36, 0.22); color: var(--warn);
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700; flex: none;
+  }
+
+  .idle-box {
+    flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted);
+    border: 1px dashed rgba(255, 255, 255, 0.07); border-radius: 8px; padding: 6px;
+  }
+  .idle-icon { color: var(--accent); opacity: 0.75; }
+
+  .route-box {
+    flex: none; display: flex; flex-direction: column; gap: 2px;
+    padding: 6px 8px; border-radius: 7px;
+    background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+  .route-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .route-label { font-family: var(--font-mono); font-size: 9px; font-weight: 700; color: var(--accent); letter-spacing: 0.07em; }
+  .route-sub { font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .route-name { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .feed-list {
+    list-style: none; margin: 0; padding: 0;
+    display: flex; flex-direction: column; gap: 4px; overflow: hidden;
+  }
+  .feed-list li {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 4px 8px; border-radius: 7px;
+    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05);
+    border-left: 3px solid transparent; min-width: 0;
+  }
+  .feed-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .prov-chip {
+    padding: 1px 5px; border-radius: 4px;
+    background: rgba(255, 92, 53, 0.16); border: 1px solid rgba(255, 92, 53, 0.32);
+    color: #ff9478; font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; flex: none;
+  }
+  .item-text {
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .item-st {
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+    color: var(--ink-muted); white-space: nowrap; flex: none;
+  }
+
+  .feed-list li.trying, .feed-list li.warn, .feed-list li.disabled {
+    border-left-color: var(--warn); background: rgba(251, 191, 36, 0.07);
+  }
+  .feed-list li.trying .item-st, .feed-list li.warn .item-st, .feed-list li.disabled .item-st { color: var(--warn); }
+
+  .feed-list li.answered, .feed-list li.ok {
+    border-left-color: var(--ok); background: rgba(52, 211, 153, 0.06);
+  }
+  .feed-list li.answered .item-st, .feed-list li.ok .item-st { color: var(--ok); }
+
+  .feed-list li.failed, .feed-list li.error, .feed-list li.bad {
+    border-left-color: var(--bad); background: rgba(248, 113, 113, 0.08);
+  }
+  .feed-list li.failed .item-st, .feed-list li.error .item-st, .feed-list li.bad .item-st { color: var(--bad); }
+
+  .feed-list li.unused { opacity: 0.5; }
+
+  .hud-card[data-size="tiny"] .brand-sub,
+  .hud-card[data-size="tiny"] .route-box { display: none; }
+</style>
+
+<script>
+  var el = function (id) { return document.getElementById(id); };
+  var card = el('nox9go-ops');
+
+  function esc(str) {
+    var s = (str === null || str === undefined) ? '' : String(str);
+    return s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function extractKey(data, key) {
+    if (!data) return null;
+    var items = data.items || data;
+    var entry = items[key];
+    if (!entry) return null;
+    return (entry.data !== undefined) ? entry.data : entry;
+  }
+
+  function seconds(ms) {
+    return ms ? ((Math.round(ms / 100) / 10).toFixed(1) + 's') : '';
+  }
+
+  function fit() {
+    var h = card.clientHeight;
+    var w = card.clientWidth;
+    card.dataset.size = h < 120 ? 'tiny' : (w > 450 && h >= 145) ? 'wide' : 'full';
+
+    var list = el('feed-list');
+    for (var i = 0; i < list.children.length; i++) {
+      list.children[i].style.display = '';
+    }
+    var keep = list.children.length;
+    while (keep > 0 && list.scrollHeight > list.clientHeight + 1) {
+      list.children[--keep].style.display = 'none';
+    }
+  }
+
+  function render(data) {
+    var panel = extractKey(data, 'nox9go.panel') || {};
+    var reqKey = extractKey(data, 'nox9go.requests') || {};
+    var flowKey = extractKey(data, 'nox9go.flow') || {};
+    var connKey = extractKey(data, 'nox9go.connections') || {};
+
+    // 1. Peticiones activas en vuelo
+    var activeCount = (panel.requests && typeof panel.requests.active === 'number')
+      ? panel.requests.active
+      : (Array.isArray(reqKey.items) ? reqKey.items.reduce(function (a, b) { return a + (Number(b.value) || 1); }, 0) : 0);
+
+    var errProv = (panel.requests && panel.requests.errorProvider) || '';
+    card.classList.remove('is-busy', 'is-error');
+
+    var infBadge = el('inflight-badge');
+    if (activeCount > 0) {
+      card.classList.add('is-busy');
+      infBadge.className = 'inflight-badge busy';
+      el('inflight-count').textContent = activeCount + ' IN FLIGHT';
+    } else {
+      infBadge.className = 'inflight-badge';
+      el('inflight-count').textContent = '0 IN FLIGHT';
+    }
+
+    var errTag = el('err-prov-tag');
+    if (errProv) {
+      card.classList.add('is-error');
+      errTag.style.display = 'inline-block';
+      errTag.textContent = 'ERR: ' + errProv;
+    } else {
+      errTag.style.display = 'none';
+    }
+
+    var activeItems = Array.isArray(reqKey.items) ? reqKey.items : [];
+    var activeList = el('active-list');
+    if (activeItems.length > 0) {
+      activeList.innerHTML = activeItems.slice(0, 5).map(function (it) {
+        return '<div class="active-row">' +
+          '<span class="active-label">' + esc(it.label || 'request') + '</span>' +
+          '<span class="active-cnt">×' + esc(it.value || 1) + '</span>' +
+        '</div>';
+      }).join('');
+    } else if (activeCount > 0) {
+      activeList.innerHTML = '<div class="active-row"><span class="active-label">Enrutando stream activo</span><span class="active-cnt">×' + activeCount + '</span></div>';
+    } else {
+      activeList.innerHTML = '<div class="idle-box"><span class="idle-icon">◈</span><span>Sin peticiones en vuelo</span></div>';
+    }
+
+    // 2. Ruta / Combo
+    var panelFlow = panel.flow || {};
+    var comboName = panelFlow.combo || (flowKey.value && flowKey.value !== 'idle' ? flowKey.value : '');
+    el('route-name').textContent = comboName || 'direct routing';
+    el('route-sub').textContent = comboName
+      ? ((panelFlow.trying || 0) + ' trying · ' + (panelFlow.remaining || 0) + ' unused')
+      : (flowKey.sub || 'no combo in use');
+
+    // 3. Flota y problemas
+    var connInfo = panel.connections || {};
+    var totalConns = typeof connInfo.total === 'number' ? connInfo.total : 0;
+    var problems = Array.isArray(connInfo.problems) ? connInfo.problems : [];
+
+    var fleetPill = el('pill-fleet');
+    fleetPill.textContent = totalConns ? (totalConns + ' CONN') : (connKey.sub || '0 CONN');
+    fleetPill.className = 'pill ' + (problems.length > 0 ? 'warn' : 'ok');
+
+    var health = panel.health || {};
+    var sysPill = el('pill-sys');
+    if (health.database !== undefined) {
+      var dbOk = Boolean(health.database);
+      var tun = health.tunnel || 'off';
+      sysPill.textContent = (dbOk ? 'DB OK' : 'DB DOWN') + ' · ' + String(tun).toUpperCase();
+      sysPill.className = 'pill ' + (dbOk ? 'ok' : 'bad');
+    } else {
+      sysPill.textContent = problems.length > 0 ? (problems.length + ' ISSUES') : 'ALL HEALTHY';
+      sysPill.className = 'pill ' + (problems.length > 0 ? 'warn' : 'ok');
+    }
+
+    // 4. Lista derecha: si hay problemas en conexiones o miembros de combo, prioriza lo relevante
+    var members = Array.isArray(panelFlow.members) ? panelFlow.members : [];
+    var rows = [];
+
+    for (var p = 0; p < problems.length; p++) {
+      rows.push({
+        cls: problems[p].reason === 'disabled' ? 'disabled' : 'error',
+        prov: 'CONN',
+        text: problems[p].name || 'connection',
+        st: String(problems[p].reason || 'error').toUpperCase()
+      });
+    }
+
+    for (var i = 0; i < members.length; i++) {
+      var m = members[i];
+      var st = m.status || 'unused';
+      var stLabel = st === 'trying' ? 'TRYING'
+        : st === 'answered' ? (seconds(m.latencyMs) || 'OK')
+        : st === 'failed' ? 'FAILED'
+        : 'UNUSED';
+      rows.push({
+        cls: st,
+        prov: m.provider || '',
+        text: m.model || '',
+        st: stLabel
+      });
+    }
+
+    el('right-title').textContent = problems.length > 0
+      ? 'ALERTS & COMBO CHAIN'
+      : (comboName ? 'COMBO CHAIN' : 'FLEET STATUS');
+    el('right-meta').textContent = problems.length + ' ISSUES · ' + (totalConns - problems.length) + '/' + totalConns + ' OK';
+
+    var list = el('feed-list');
+    if (rows.length === 0) {
+      list.innerHTML = '<li class="ok"><div class="feed-left"><span class="item-text">' +
+        esc(totalConns ? ('Flota operativa (' + totalConns + ' conexiones sin incidencias)') : 'Esperando snapshot de NOX9GO...') +
+        '</span></div><span class="item-st">HEALTHY</span></li>';
+    } else {
+      list.innerHTML = rows.slice(0, 12).map(function (r) {
+        return '<li class="' + esc(r.cls) + '">' +
+          '<div class="feed-left">' +
+            (r.prov ? '<span class="prov-chip">' + esc(r.prov) + '</span>' : '') +
+            '<span class="item-text">' + esc(r.text) + '</span>' +
+          '</div>' +
+          '<span class="item-st">' + esc(r.st) + '</span>' +
+        '</li>';
+      }).join('');
+    }
+
+    fit();
+  }
+
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(card);
+  else window.addEventListener('resize', fit);
+  fit();
+
+  if (window.phonebox && typeof phonebox.on === 'function') {
+    phonebox.on('push', render);
+    if (phonebox.data) render(phonebox.data);
+  }
+</script>

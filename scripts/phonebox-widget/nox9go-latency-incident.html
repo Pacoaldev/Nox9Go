@@ -1,0 +1,532 @@
+<!--
+  NOX9GO LATENCY & INCIDENT RADAR for PhoneBox
+  Enfocado en rendimiento por salto (latencias relativas), proveedores activos
+  y alertas críticas (`error` vs `disabled`) sobre el esquema de `phonebox-push.mjs`.
+-->
+<div id="nox9go-ops" class="hud-card" data-size="full">
+  <div class="ambient-glow"></div>
+  <div class="grid-overlay"></div>
+
+  <header class="hud-header">
+    <div class="brand-group">
+      <div class="live-beacon">
+        <span class="ping"></span>
+        <span class="dot"></span>
+      </div>
+      <div class="brand-titles">
+        <span class="brand-name">NOX9GO</span>
+        <span class="brand-sub">LATENCY &amp; INCIDENT RADAR</span>
+      </div>
+    </div>
+
+    <div class="status-cluster">
+      <div class="inflight-badge" id="inflight-badge">
+        <span class="state-dot"></span>
+        <span id="inflight-count">0 IN FLIGHT</span>
+      </div>
+      <span class="pill ok" id="pill-fleet">0/0 OK</span>
+      <span class="pill" id="pill-sys">SYNC</span>
+    </div>
+  </header>
+
+  <main class="hud-body">
+    <!-- IZQUIERDA: STREAMS EN VUELO + RESUMEN DE RUTA Y FLOTA -->
+    <section class="pane left-pane">
+      <div class="pane-head">
+        <span class="micro-label">IN-FLIGHT STREAMS</span>
+        <span class="err-tag" id="err-prov-tag" style="display:none;"></span>
+      </div>
+
+      <div class="active-list" id="active-list">
+        <div class="idle-box">
+          <span class="idle-icon">◈</span>
+          <span>Sin peticiones en vuelo</span>
+        </div>
+      </div>
+
+      <div class="telemetry-footer">
+        <div class="route-box">
+          <div class="route-top">
+            <span class="route-label">ACTIVE ROUTE</span>
+            <span class="route-sub" id="route-sub">direct</span>
+          </div>
+          <div class="route-name" id="route-name">no combo in use</div>
+        </div>
+
+        <div class="incident-counters" id="incident-counters">
+          <span class="inc-chip err" id="cnt-err">0 ERR</span>
+          <span class="inc-chip off" id="cnt-off">0 OFF</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- DERECHA: RADAR DE LATENCIAS DEL COMBO + ERRORES CRÍTICOS -->
+    <section class="pane right-pane">
+      <div class="pane-head">
+        <span class="micro-label" id="right-title">STEP LATENCY RADAR</span>
+        <span class="micro-label" id="right-meta">PEAK —</span>
+      </div>
+
+      <ul class="radar-list" id="radar-list"></ul>
+    </section>
+  </main>
+</div>
+
+<style>
+  :root {
+    --surface: rgba(255, 255, 255, 0.035);
+    --border: rgba(255, 255, 255, 0.09);
+    --ink: #f4f5f8;
+    --ink-dim: #9aa0b2;
+    --ink-muted: #646a7d;
+    --accent: #ff5c35;
+    --accent-glow: rgba(255, 92, 53, 0.22);
+    --cyan: #38bdf8;
+    --ok: #34d399;
+    --ok-glow: rgba(52, 211, 153, 0.2);
+    --warn: #fbbf24;
+    --warn-glow: rgba(251, 191, 36, 0.26);
+    --bad: #f87171;
+    --bad-glow: rgba(248, 113, 113, 0.26);
+    --font-sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+  body { font-family: var(--font-sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  .hud-card {
+    position: relative; width: 100%; height: 100%;
+    display: flex; flex-direction: column; gap: 8px; padding: 10px 13px;
+    border-radius: 14px;
+    background: linear-gradient(155deg, rgba(20, 23, 34, 0.9) 0%, rgba(10, 12, 18, 0.95) 100%);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+
+  .grid-overlay {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+    background-size: 18px 18px; pointer-events: none; z-index: 0;
+  }
+
+  .ambient-glow {
+    position: absolute; top: -35%; left: -10%; width: 55%; height: 80%;
+    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
+    filter: blur(18px); pointer-events: none; z-index: 0; transition: background 0.4s ease;
+  }
+  .hud-card.is-busy .ambient-glow { background: radial-gradient(circle, var(--warn-glow) 0%, transparent 70%); }
+  .hud-card.is-error .ambient-glow { background: radial-gradient(circle, var(--bad-glow) 0%, transparent 70%); }
+
+  .hud-header, .hud-body { position: relative; z-index: 1; }
+
+  .hud-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
+  .brand-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .live-beacon { position: relative; width: 9px; height: 9px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .live-beacon .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .live-beacon .ping {
+    position: absolute; width: 100%; height: 100%; border-radius: 50%;
+    background: var(--ok); opacity: 0.65; animation: pulse-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  }
+  .hud-card.is-busy .live-beacon .dot,
+  .hud-card.is-busy .live-beacon .ping { background: var(--warn); box-shadow: 0 0 8px var(--warn); animation-duration: 0.9s; }
+  .hud-card.is-error .live-beacon .dot,
+  .hud-card.is-error .live-beacon .ping { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+
+  @keyframes pulse-ring {
+    0% { transform: scale(0.8); opacity: 0.75; }
+    80%, 100% { transform: scale(2.3); opacity: 0; }
+  }
+
+  .brand-titles { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+  .brand-name {
+    font-size: 13px; font-weight: 800; letter-spacing: 0.16em;
+    background: linear-gradient(90deg, #ff7854 0%, #ff4d24 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .brand-sub { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.1em; color: var(--ink-muted); white-space: nowrap; }
+
+  .status-cluster { display: flex; align-items: center; gap: 5px; flex: none; }
+  .inflight-badge {
+    display: flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 6px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border);
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--ink-dim);
+  }
+  .inflight-badge .state-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink-muted); }
+  .inflight-badge.busy { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.1); }
+  .inflight-badge.busy .state-dot { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+
+  .pill {
+    padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--ink-dim);
+    font-family: var(--font-mono); font-size: 10px; font-weight: 600; white-space: nowrap;
+  }
+  .pill.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.3); background: rgba(52, 211, 153, 0.08); }
+  .pill.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
+  .pill.bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.08); }
+
+  .hud-body {
+    flex: 1; min-height: 0;
+    display: grid; grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 8px; overflow: hidden;
+  }
+  .hud-card[data-size="wide"] .hud-body {
+    grid-template-columns: 0.9fr 1.1fr; grid-template-rows: 1fr; column-gap: 10px;
+  }
+
+  .pane {
+    display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.06);
+    min-height: 0; overflow: hidden;
+  }
+
+  .pane-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-bottom: 5px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); flex: none;
+  }
+
+  .micro-label {
+    font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
+    letter-spacing: 0.09em; color: var(--ink-muted); text-transform: uppercase;
+  }
+
+  .err-tag {
+    font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
+    color: var(--bad); background: rgba(248, 113, 113, 0.14); border: 1px solid rgba(248, 113, 113, 0.32); white-space: nowrap;
+  }
+
+  .active-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+  .active-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 5px 8px; border-radius: 7px;
+    background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.25); border-left: 3px solid var(--warn);
+    min-width: 0;
+  }
+  .active-left { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .active-prov {
+    padding: 1px 5px; border-radius: 4px;
+    background: rgba(255, 92, 53, 0.16); border: 1px solid rgba(255, 92, 53, 0.32);
+    color: #ff9478; font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; flex: none;
+  }
+  .active-model {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .active-cnt {
+    padding: 1px 6px; border-radius: 4px; background: rgba(251, 191, 36, 0.22); color: var(--warn);
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700; flex: none;
+  }
+
+  .idle-box {
+    flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted);
+    border: 1px dashed rgba(255, 255, 255, 0.07); border-radius: 8px; padding: 6px;
+  }
+  .idle-icon { color: var(--accent); opacity: 0.75; }
+
+  .telemetry-footer {
+    flex: none; display: flex; align-items: stretch; gap: 6px;
+  }
+  .route-box {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+    padding: 5px 8px; border-radius: 7px;
+    background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+  .route-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .route-label { font-family: var(--font-mono); font-size: 8.5px; font-weight: 700; color: var(--accent); letter-spacing: 0.07em; }
+  .route-sub { font-family: var(--font-mono); font-size: 9px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .route-name { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .incident-counters {
+    display: flex; flex-direction: column; justify-content: center; gap: 3px; flex: none;
+  }
+  .inc-chip {
+    padding: 2px 6px; border-radius: 5px; font-family: var(--font-mono); font-size: 9px; font-weight: 700;
+    border: 1px solid var(--border); background: var(--surface); color: var(--ink-muted); white-space: nowrap;
+  }
+  .inc-chip.err.active { color: var(--bad); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.1); }
+  .inc-chip.off.active { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
+
+  /* RADAR DE LATENCIAS Y ERRORES */
+  .radar-list {
+    list-style: none; margin: 0; padding: 0;
+    display: flex; flex-direction: column; gap: 4px; overflow: hidden;
+  }
+  .radar-list li {
+    display: flex; flex-direction: column; gap: 3px;
+    padding: 4px 8px; border-radius: 7px;
+    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05);
+    border-left: 3px solid transparent; min-width: 0;
+  }
+  .radar-row-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
+  }
+  .radar-left { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .prov-chip {
+    padding: 1px 5px; border-radius: 4px;
+    background: rgba(255, 92, 53, 0.16); border: 1px solid rgba(255, 92, 53, 0.32);
+    color: #ff9478; font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; flex: none;
+  }
+  .item-text {
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .item-st {
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+    color: var(--ink-muted); white-space: nowrap; flex: none;
+  }
+
+  .lat-track {
+    height: 3px; width: 100%; border-radius: 99px;
+    background: rgba(255, 255, 255, 0.06); overflow: hidden;
+  }
+  .lat-fill {
+    height: 100%; border-radius: 99px; background: var(--ok); transition: width 0.35s ease;
+  }
+
+  .radar-list li.trying, .radar-list li.warn {
+    border-left-color: var(--warn); background: rgba(251, 191, 36, 0.07);
+  }
+  .radar-list li.trying .item-st, .radar-list li.warn .item-st { color: var(--warn); }
+  .radar-list li.trying .lat-fill { background: var(--warn); }
+
+  .radar-list li.answered, .radar-list li.ok {
+    border-left-color: var(--ok); background: rgba(52, 211, 153, 0.05);
+  }
+  .radar-list li.answered .item-st, .radar-list li.ok .item-st { color: var(--ok); }
+
+  .radar-list li.failed, .radar-list li.error {
+    border-left-color: var(--bad); background: rgba(248, 113, 113, 0.09);
+  }
+  .radar-list li.failed .item-st, .radar-list li.error .item-st { color: var(--bad); }
+  .radar-list li.failed .lat-fill, .radar-list li.error .lat-fill { background: var(--bad); }
+
+  .radar-list li.unused { opacity: 0.48; }
+
+  .hud-card[data-size="tiny"] .brand-sub,
+  .hud-card[data-size="tiny"] .telemetry-footer { display: none; }
+</style>
+
+<script>
+  var el = function (id) { return document.getElementById(id); };
+  var card = el('nox9go-ops');
+
+  function esc(str) {
+    var s = (str === null || str === undefined) ? '' : String(str);
+    return s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function extractKey(data, key) {
+    if (!data) return null;
+    var items = data.items || data;
+    var entry = items[key];
+    if (!entry) return null;
+    return (entry.data !== undefined) ? entry.data : entry;
+  }
+
+  function seconds(ms) {
+    return ms ? ((Math.round(ms / 100) / 10).toFixed(1) + 's') : '';
+  }
+
+  function splitLabel(lbl) {
+    var s = String(lbl || 'request');
+    var sep = s.indexOf('·') !== -1 ? '·' : (s.indexOf('/') !== -1 ? '/' : null);
+    if (!sep) return { prov: '', model: s };
+    var idx = s.indexOf(sep);
+    return { prov: s.slice(0, idx).trim(), model: s.slice(idx + 1).trim() };
+  }
+
+  function fit() {
+    var h = card.clientHeight;
+    var w = card.clientWidth;
+    card.dataset.size = h < 120 ? 'tiny' : (w > 450 && h >= 145) ? 'wide' : 'full';
+
+    var list = el('radar-list');
+    for (var i = 0; i < list.children.length; i++) {
+      list.children[i].style.display = '';
+    }
+    var keep = list.children.length;
+    while (keep > 0 && list.scrollHeight > list.clientHeight + 1) {
+      list.children[--keep].style.display = 'none';
+    }
+  }
+
+  function render(data) {
+    var panel = extractKey(data, 'nox9go.panel') || {};
+    var reqKey = extractKey(data, 'nox9go.requests') || {};
+    var flowKey = extractKey(data, 'nox9go.flow') || {};
+    var connKey = extractKey(data, 'nox9go.connections') || {};
+
+    var activeCount = (panel.requests && typeof panel.requests.active === 'number')
+      ? panel.requests.active
+      : (Array.isArray(reqKey.items) ? reqKey.items.reduce(function (a, b) { return a + (Number(b.value) || 1); }, 0) : 0);
+
+    var errProv = (panel.requests && panel.requests.errorProvider) || '';
+    card.classList.remove('is-busy', 'is-error');
+
+    var infBadge = el('inflight-badge');
+    if (activeCount > 0) {
+      card.classList.add('is-busy');
+      infBadge.className = 'inflight-badge busy';
+      el('inflight-count').textContent = activeCount + ' IN FLIGHT';
+    } else {
+      infBadge.className = 'inflight-badge';
+      el('inflight-count').textContent = '0 IN FLIGHT';
+    }
+
+    var errTag = el('err-prov-tag');
+    if (errProv) {
+      card.classList.add('is-error');
+      errTag.style.display = 'inline-block';
+      errTag.textContent = 'ERR: ' + errProv;
+    } else {
+      errTag.style.display = 'none';
+    }
+
+    var activeItems = Array.isArray(reqKey.items) ? reqKey.items : [];
+    var activeList = el('active-list');
+    if (activeItems.length > 0) {
+      activeList.innerHTML = activeItems.slice(0, 4).map(function (it) {
+        var parts = splitLabel(it.label);
+        return '<div class="active-row">' +
+          '<div class="active-left">' +
+            (parts.prov ? '<span class="active-prov">' + esc(parts.prov) + '</span>' : '') +
+            '<span class="active-model">' + esc(parts.model) + '</span>' +
+          '</div>' +
+          '<span class="active-cnt">×' + esc(it.value || 1) + '</span>' +
+        '</div>';
+      }).join('');
+    } else if (activeCount > 0) {
+      activeList.innerHTML = '<div class="active-row"><div class="active-left"><span class="active-model">Enrutando stream activo</span></div><span class="active-cnt">×' + activeCount + '</span></div>';
+    } else {
+      activeList.innerHTML = '<div class="idle-box"><span class="idle-icon">◈</span><span>Sin peticiones en vuelo</span></div>';
+    }
+
+    var panelFlow = panel.flow || {};
+    var comboName = panelFlow.combo || (flowKey.value && flowKey.value !== 'idle' ? flowKey.value : '');
+    el('route-name').textContent = comboName || 'direct routing';
+    el('route-sub').textContent = comboName
+      ? ((panelFlow.trying || 0) + ' try · ' + (panelFlow.remaining || 0) + ' left')
+      : (flowKey.sub || 'no combo');
+
+    var connInfo = panel.connections || {};
+    var totalConns = typeof connInfo.total === 'number' ? connInfo.total : 0;
+    var problems = Array.isArray(connInfo.problems) ? connInfo.problems : [];
+
+    var errCount = 0;
+    var offCount = 0;
+    for (var p = 0; p < problems.length; p++) {
+      if (problems[p].reason === 'disabled') offCount++;
+      else errCount++;
+    }
+
+    var okConns = Math.max(0, totalConns - (errCount + offCount));
+    var fleetPill = el('pill-fleet');
+    fleetPill.textContent = okConns + '/' + totalConns + ' OK';
+    fleetPill.className = 'pill ' + (errCount > 0 ? 'bad' : (offCount > 0 ? 'warn' : 'ok'));
+
+    var cntErr = el('cnt-err');
+    cntErr.textContent = errCount + ' ERR';
+    cntErr.className = 'inc-chip err' + (errCount > 0 ? ' active' : '');
+
+    var cntOff = el('cnt-off');
+    cntOff.textContent = offCount + ' OFF';
+    cntOff.className = 'inc-chip off' + (offCount > 0 ? ' active' : '');
+
+    var health = panel.health || {};
+    var sysPill = el('pill-sys');
+    if (health.database !== undefined) {
+      var dbOk = Boolean(health.database);
+      var tun = health.tunnel || 'off';
+      sysPill.textContent = (dbOk ? 'DB OK' : 'DB ERR') + ' · ' + String(tun).toUpperCase();
+      sysPill.className = 'pill ' + (dbOk ? 'ok' : 'bad');
+    } else {
+      sysPill.textContent = errCount > 0 ? (errCount + ' ERR') : 'HEALTHY';
+      sysPill.className = 'pill ' + (errCount > 0 ? 'bad' : 'ok');
+    }
+
+    // Radar de latencias: calcula pico de latencia en el combo y prioriza errores críticos + miembros con actividad/latencia
+    var members = Array.isArray(panelFlow.members) ? panelFlow.members : [];
+    var peakMs = 0;
+    for (var i = 0; i < members.length; i++) {
+      var lms = Number(members[i].latencyMs) || 0;
+      if (lms > peakMs) peakMs = lms;
+    }
+
+    var rows = [];
+    // 1. Solo conexiones con ERROR crítico (las deshabilitadas ya se ven en el contador OFF)
+    for (var e = 0; e < problems.length; e++) {
+      if (problems[e].reason !== 'disabled') {
+        rows.push({
+          cls: 'error',
+          prov: 'ERROR',
+          text: problems[e].name || 'connection',
+          st: 'FAILED',
+          pct: 100
+        });
+      }
+    }
+
+    // 2. Miembros del combo con barra de latencia proporcional al pico
+    for (var m = 0; m < members.length; m++) {
+      var mem = members[m];
+      var st = mem.status || 'unused';
+      var ms = Number(mem.latencyMs) || 0;
+      var pct = st === 'trying' ? 65 : (st === 'failed' ? 100 : (peakMs > 0 && ms > 0 ? Math.max(12, Math.min(100, Math.round((ms / peakMs) * 100))) : (st === 'answered' ? 25 : 0)));
+      var stLabel = st === 'trying' ? 'TRYING'
+        : st === 'answered' ? (seconds(ms) || 'OK')
+        : st === 'failed' ? 'FAILED'
+        : 'UNUSED';
+
+      rows.push({
+        cls: st,
+        prov: mem.provider || '',
+        text: mem.model || '',
+        st: stLabel,
+        pct: pct
+      });
+    }
+
+    el('right-title').textContent = 'STEP LATENCY RADAR';
+    el('right-meta').textContent = peakMs > 0 ? ('PEAK ' + seconds(peakMs)) : (errCount + ' ERR · ' + offCount + ' OFF');
+
+    var list = el('radar-list');
+    if (rows.length === 0) {
+      list.innerHTML = '<li class="ok"><div class="radar-row-top"><div class="radar-left"><span class="item-text">' +
+        esc(totalConns ? (okConns + ' conexiones activas · sin latencias ni errores recientes') : 'Esperando datos de NOX9GO...') +
+        '</span></div><span class="item-st">READY</span></div></li>';
+    } else {
+      list.innerHTML = rows.slice(0, 10).map(function (r) {
+        return '<li class="' + esc(r.cls) + '">' +
+          '<div class="radar-row-top">' +
+            '<div class="radar-left">' +
+              (r.prov ? '<span class="prov-chip">' + esc(r.prov) + '</span>' : '') +
+              '<span class="item-text">' + esc(r.text) + '</span>' +
+            '</div>' +
+            '<span class="item-st">' + esc(r.st) + '</span>' +
+          '</div>' +
+          (r.pct > 0 ? '<div class="lat-track"><div class="lat-fill" style="width:' + r.pct + '%"></div></div>' : '') +
+        '</li>';
+      }).join('');
+    }
+
+    fit();
+  }
+
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(card);
+  else window.addEventListener('resize', fit);
+  fit();
+
+  if (window.phonebox && typeof phonebox.on === 'function') {
+    phonebox.on('push', render);
+    if (phonebox.data) render(phonebox.data);
+  }
+</script>
+```[cite: 12]

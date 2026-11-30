@@ -1,0 +1,395 @@
+<!--
+  NOX9GO TOPOLOGY & ROUTING DIAGRAM for PhoneBox (v2 - Prioriza uso real y combo)
+-->
+<div id="nox9go-topo" class="topo-card" data-size="full">
+  <div class="topo-bg"></div>
+
+  <header class="topo-top">
+    <div class="brand-wrap">
+      <span class="pulse-led" id="topo-led"></span>
+      <span class="brand">NOX9GO</span>
+      <span class="sub">ROUTING FABRIC</span>
+    </div>
+
+    <div class="metrics-strip">
+      <span class="m-chip" id="m-req">— REQ</span>
+      <span class="m-chip" id="m-tok">— TOK</span>
+      <span class="m-chip live" id="m-flight">0 IN FLIGHT</span>
+      <span class="m-chip" id="m-db">DB · TUN</span>
+    </div>
+  </header>
+
+  <main class="fabric-stage">
+    <div class="col sources-col">
+      <div class="src-node" id="src-ide" title="IDE / Editor">
+        <span class="src-ico">&lt;/&gt;</span>
+      </div>
+      <div class="src-node" id="src-cli" title="CLI / Agents">
+        <span class="src-ico">&gt;_</span>
+      </div>
+      <div class="src-node" id="src-api" title="API / Stream">
+        <span class="src-ico">⚡</span>
+      </div>
+    </div>
+
+    <svg class="wires wires-left" viewBox="0 0 100 120" preserveAspectRatio="none">
+      <path class="wire-base" d="M 0 22 C 52 22, 48 60, 100 60" />
+      <path class="wire-flow w1" d="M 0 22 C 52 22, 48 60, 100 60" />
+
+      <path class="wire-base" d="M 0 60 L 100 60" />
+      <path class="wire-flow w2" d="M 0 60 L 100 60" />
+
+      <path class="wire-base" d="M 0 98 C 52 98, 48 60, 100 60" />
+      <path class="wire-flow w3" d="M 0 98 C 52 98, 48 60, 100 60" />
+    </svg>
+
+    <div class="core-wrap">
+      <div class="core-hex" id="core-hex">
+        <div class="core-title">NOX9GO</div>
+        <div class="core-combo" id="core-combo">DIRECT</div>
+        <div class="core-sub" id="core-sub">0 conns</div>
+      </div>
+    </div>
+
+    <svg class="wires wires-right" viewBox="0 0 100 120" preserveAspectRatio="none">
+      <path class="wire-base" d="M 0 60 C 52 60, 48 20, 100 20" />
+      <path class="wire-flow w1" d="M 0 60 C 52 60, 48 20, 100 20" />
+
+      <path class="wire-base" d="M 0 60 C 52 60, 48 47, 100 47" />
+      <path class="wire-flow w2" d="M 0 60 C 52 60, 48 47, 100 47" />
+
+      <path class="wire-base" d="M 0 60 C 52 60, 48 73, 100 73" />
+      <path class="wire-flow w3" d="M 0 60 C 52 60, 48 73, 100 73" />
+
+      <path class="wire-base" d="M 0 60 C 52 60, 48 100, 100 100" />
+      <path class="wire-flow w4" d="M 0 60 C 52 60, 48 100, 100 100" />
+    </svg>
+
+    <div class="col targets-col" id="targets-col"></div>
+  </main>
+</div>
+
+<style>
+  :root {
+    --border: rgba(255, 255, 255, 0.1);
+    --ink: #f3f5fa;
+    --dim: #9aa2b6;
+    --muted: #62697d;
+    --accent: #ff5c35;
+    --cyan: #38bdf8;
+    --purple: #a78bfa;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --bad: #f87171;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: Inter, "Segoe UI", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+  body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  .topo-card {
+    position: relative; width: 100%; height: 100%;
+    display: flex; flex-direction: column; gap: 6px; padding: 9px 12px;
+    border-radius: 14px;
+    background: linear-gradient(155deg, rgba(18, 21, 32, 0.92) 0%, rgba(9, 11, 17, 0.96) 100%);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+
+  .topo-bg {
+    position: absolute; inset: 0;
+    background-image:
+      radial-gradient(circle at 50% 55%, rgba(255, 92, 53, 0.12), transparent 55%),
+      linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+    background-size: 100% 100%, 16px 16px, 16px 16px;
+    pointer-events: none; z-index: 0;
+  }
+
+  .topo-top, .fabric-stage { position: relative; z-index: 1; }
+
+  .topo-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
+  .brand-wrap { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .pulse-led {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--ok); box-shadow: 0 0 8px var(--ok); flex: none;
+  }
+  .topo-card.is-busy .pulse-led { background: var(--warn); box-shadow: 0 0 9px var(--warn); }
+  .topo-card.is-error .pulse-led { background: var(--bad); box-shadow: 0 0 9px var(--bad); }
+
+  .brand { font-size: 12.5px; font-weight: 800; letter-spacing: 0.15em; color: var(--accent); }
+  .sub { font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; color: var(--muted); white-space: nowrap; }
+
+  .metrics-strip { display: flex; align-items: center; gap: 5px; flex: none; }
+  .m-chip {
+    padding: 2px 6px; border-radius: 6px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 9.5px; font-weight: 600; color: var(--dim);
+    white-space: nowrap;
+  }
+  .m-chip.live.active { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.1); }
+  .m-chip.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.3); }
+  .m-chip.bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.35); }
+
+  .fabric-stage {
+    flex: 1; min-height: 0;
+    display: grid;
+    grid-template-columns: 44px 28px minmax(108px, 136px) 34px 1fr;
+    align-items: center;
+  }
+
+  .col { height: 100%; display: flex; flex-direction: column; justify-content: space-around; min-height: 0; }
+
+  .src-node {
+    height: 28px; border-radius: 8px;
+    background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.09);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .src-ico { font-family: var(--mono); font-size: 10px; font-weight: 700; color: var(--dim); }
+  .topo-card.is-busy #src-ide { border-color: rgba(56, 189, 248, 0.45); }
+  .topo-card.is-busy #src-cli { border-color: rgba(251, 191, 36, 0.45); }
+  .topo-card.is-busy #src-api { border-color: rgba(167, 139, 250, 0.45); }
+
+  .wires { width: 100%; height: 86%; overflow: visible; }
+  .wire-base { fill: none; stroke: rgba(255, 255, 255, 0.11); stroke-width: 1.5; }
+  .wire-flow {
+    fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round;
+    stroke-dasharray: 8 14; opacity: 0.25;
+  }
+  .topo-card.is-busy .wire-flow { opacity: 0.95; animation: dash-move 1.1s linear infinite; }
+  .wires-left .w1 { stroke: var(--cyan); }
+  .wires-left .w2 { stroke: var(--warn); }
+  .wires-left .w3 { stroke: var(--purple); }
+  .wires-right .w1 { stroke: var(--ok); }
+  .wires-right .w2 { stroke: var(--cyan); }
+  .wires-right .w3 { stroke: var(--warn); }
+  .wires-right .w4 { stroke: var(--accent); }
+
+  @keyframes dash-move { to { stroke-dashoffset: -22; } }
+
+  .core-wrap { display: flex; align-items: center; justify-content: center; height: 100%; }
+  .core-hex {
+    width: 100%; padding: 8px 8px; border-radius: 12px;
+    background: linear-gradient(160deg, rgba(32, 36, 54, 0.95), rgba(14, 17, 27, 0.98));
+    border: 1.5px solid rgba(255, 92, 53, 0.45);
+    box-shadow: 0 0 18px rgba(255, 92, 53, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+  }
+  .topo-card.is-busy .core-hex { border-color: rgba(251, 191, 36, 0.65); box-shadow: 0 0 22px rgba(251, 191, 36, 0.22); }
+  .topo-card.is-error .core-hex { border-color: rgba(248, 113, 113, 0.65); box-shadow: 0 0 22px rgba(248, 113, 113, 0.22); }
+
+  .core-title { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; color: var(--ink); }
+  .core-combo {
+    width: 100%; font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; color: var(--accent);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .core-sub { font-family: var(--font-mono); font-size: 9px; color: var(--dim); white-space: nowrap; }
+
+  .targets-col { gap: 4px; justify-content: center; overflow: hidden; }
+  .target-node {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 4px 8px; border-radius: 8px;
+    background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.07);
+    border-left: 3px solid var(--muted); min-width: 0;
+  }
+  .target-main { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .target-prov {
+    font-family: var(--font-mono); font-size: 9px; font-weight: 700; color: var(--accent);
+    text-transform: uppercase; flex: none;
+  }
+  .target-model {
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .target-meta {
+    display: flex; align-items: center; gap: 5px;
+    font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; color: var(--dim);
+    white-space: nowrap; flex: none;
+  }
+  .led { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex: none; }
+
+  .target-node.answered, .target-node.ok { border-left-color: var(--ok); background: rgba(52, 211, 153, 0.05); }
+  .target-node.answered .led, .target-node.ok .led { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .target-node.answered .target-meta, .target-node.ok .target-meta { color: var(--ok); }
+
+  .target-node.trying, .target-node.warn { border-left-color: var(--warn); background: rgba(251, 191, 36, 0.08); }
+  .target-node.trying .led, .target-node.warn .led { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+  .target-node.trying .target-meta, .target-node.warn .target-meta { color: var(--warn); }
+
+  .target-node.failed, .target-node.error { border-left-color: var(--bad); background: rgba(248, 113, 113, 0.08); }
+  .target-node.failed .led, .target-node.error .led { background: var(--bad); box-shadow: 0 0 6px var(--bad); }
+  .target-node.failed .target-meta, .target-node.error .target-meta { color: var(--bad); }
+
+  .target-node.unused { opacity: 0.48; }
+
+  .topo-card[data-size="compact"] .sub,
+  .topo-card[data-size="compact"] #m-tok { display: none; }
+</style>
+
+<script>
+  var el = function (id) { return document.getElementById(id); };
+  var card = el('nox9go-topo');
+  var compactFmt = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+
+  function esc(str) {
+    var s = (str === null || str === undefined) ? '' : String(str);
+    return s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function extractKey(data, key) {
+    if (!data) return null;
+    var items = data.items || data;
+    var entry = items[key];
+    if (!entry) return null;
+    return (entry.data !== undefined) ? entry.data : entry;
+  }
+
+  function seconds(ms) {
+    return ms ? ((Math.round(ms / 100) / 10).toFixed(1) + 's') : '';
+  }
+
+  function fit() {
+    card.dataset.size = card.clientHeight < 130 ? 'compact' : 'full';
+    var col = el('targets-col');
+    for (var i = 0; i < col.children.length; i++) col.children[i].style.display = '';
+    var keep = col.children.length;
+    while (keep > 0 && col.scrollHeight > col.clientHeight + 1) {
+      col.children[--keep].style.display = 'none';
+    }
+  }
+
+  function render(data) {
+    var panel = extractKey(data, 'nox9go.panel') || {};
+    var reqKey = extractKey(data, 'nox9go.requests') || {};
+    var flowKey = extractKey(data, 'nox9go.flow') || {};
+    var connKey = extractKey(data, 'nox9go.connections') || {};
+
+    var health = panel.health || {};
+    var today = panel.today || {};
+    var reqInfo = panel.requests || {};
+    var flowInfo = panel.flow || {};
+    var connInfo = panel.connections || {};
+
+    var activeCount = (typeof reqInfo.active === 'number')
+      ? reqInfo.active
+      : (Array.isArray(reqKey.items) ? reqKey.items.reduce(function (a, b) { return a + (Number(b.value) || 1); }, 0) : 0);
+
+    var errProv = reqInfo.errorProvider || '';
+    var problems = Array.isArray(connInfo.problems) ? connInfo.problems : [];
+
+    card.classList.remove('is-busy', 'is-error');
+    if (errProv || health.database === false) card.classList.add('is-error');
+    if (activeCount > 0) card.classList.add('is-busy');
+
+    el('m-req').textContent = compactFmt.format(today.requests || 0) + ' REQ';
+    var totTok = (today.promptTokens || 0) + (today.completionTokens || 0);
+    el('m-tok').textContent = compactFmt.format(totTok) + ' TOK';
+
+    var flightChip = el('m-flight');
+    flightChip.textContent = activeCount + ' IN FLIGHT';
+    flightChip.className = 'm-chip live' + (activeCount > 0 ? ' active' : '');
+
+    var dbChip = el('m-db');
+    if (health.database !== undefined) {
+      dbChip.textContent = (health.database ? 'DB OK' : 'DB ERR') + ' · ' + String(health.tunnel || 'off').toUpperCase();
+      dbChip.className = 'm-chip ' + (health.database ? 'ok' : 'bad');
+    } else {
+      dbChip.textContent = (connInfo.total || 0) + ' CONN';
+      dbChip.className = 'm-chip ' + (problems.length > 0 ? 'warn' : 'ok');
+    }
+
+    var comboName = flowInfo.combo || (flowKey.value && flowKey.value !== 'idle' ? flowKey.value : '');
+    el('core-combo').textContent = comboName || 'DIRECT ROUTE';
+    el('core-sub').textContent = problems.length > 0
+      ? ((connInfo.total || 0) + ' conns · ' + problems.length + ' alert')
+      : ((connInfo.total || 0) + ' conns · ok');
+
+    // Orden: 1) Streams activos -> 2) Miembros del combo usados (trying/failed/answered) -> 3) Resto del combo -> 4) Alertas de conexión
+    var nodes = [];
+    var reqItems = Array.isArray(reqKey.items) ? reqKey.items : [];
+    for (var r = 0; r < reqItems.length; r++) {
+      nodes.push({
+        cls: 'trying',
+        prov: 'LIVE',
+        model: reqItems[r].label || 'stream',
+        meta: '×' + (reqItems[r].value || 1)
+      });
+    }
+
+    var members = Array.isArray(flowInfo.members) ? flowInfo.members : [];
+    var usedMembers = [];
+    var idleMembers = [];
+    for (var m = 0; m < members.length; m++) {
+      var mem = members[m];
+      var st = mem.status || 'unused';
+      var entry = {
+        cls: st,
+        prov: mem.provider || 'ROUTE',
+        model: mem.model || '',
+        meta: st === 'trying' ? 'TRY'
+          : st === 'answered' ? (seconds(mem.latencyMs) || 'OK')
+          : st === 'failed' ? 'FAIL'
+          : 'IDLE'
+      };
+      if (st === 'unused') idleMembers.push(entry);
+      else usedMembers.push(entry);
+    }
+
+    // Prioriza trying y failed antes que answered
+    usedMembers.sort(function (a, b) {
+      var prio = { trying: 0, failed: 1, answered: 2 };
+      return (prio[a.cls] ?? 9) - (prio[b.cls] ?? 9);
+    });
+
+    nodes = nodes.concat(usedMembers).concat(idleMembers);
+
+    // Si aún queda hueco, muestra las alertas de conexión (priorizando error sobre disabled)
+    var sortedProbs = problems.slice().sort(function (a, b) {
+      return (a.reason === 'error' ? 0 : 1) - (b.reason === 'error' ? 0 : 1);
+    });
+    for (var p = 0; p < sortedProbs.length; p++) {
+      nodes.push({
+        cls: sortedProbs[p].reason === 'disabled' ? 'warn' : 'error',
+        prov: 'CONN',
+        model: sortedProbs[p].name || 'connection',
+        meta: String(sortedProbs[p].reason || 'err').toUpperCase()
+      });
+    }
+
+    var col = el('targets-col');
+    if (nodes.length === 0) {
+      col.innerHTML =
+        '<div class="target-node ok"><div class="target-main"><span class="target-prov">POOL</span><span class="target-model">' +
+        esc(connInfo.total ? (connInfo.total + ' conexiones listas · sin actividad') : 'Gateway listo') +
+        '</span></div><div class="target-meta"><span>IDLE</span><span class="led"></span></div></div>';
+    } else {
+      col.innerHTML = nodes.slice(0, 6).map(function (n) {
+        return '<div class="target-node ' + esc(n.cls) + '">' +
+          '<div class="target-main">' +
+            (n.prov ? '<span class="target-prov">' + esc(n.prov) + '</span>' : '') +
+            '<span class="target-model">' + esc(n.model) + '</span>' +
+          '</div>' +
+          '<div class="target-meta"><span>' + esc(n.meta) + '</span><span class="led"></span></div>' +
+        '</div>';
+      }).join('');
+    }
+
+    fit();
+  }
+
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(card);
+  else window.addEventListener('resize', fit);
+  fit();
+
+  if (window.phonebox && typeof phonebox.on === 'function') {
+    phonebox.on('push', render);
+    if (phonebox.data) render(phonebox.data);
+  }
+</script>
