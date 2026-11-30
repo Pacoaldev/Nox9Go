@@ -282,6 +282,9 @@
 
     var errProv = reqInfo.errorProvider || '';
     var problems = Array.isArray(connInfo.problems) ? connInfo.problems : [];
+    // `problems` carries real errors only; a disabled connection is a deliberate state and
+    // never becomes an alert node here.
+    var errCount = typeof connInfo.errorCount === 'number' ? connInfo.errorCount : problems.length;
 
     card.classList.remove('is-busy', 'is-error');
     if (errProv || health.database === false) card.classList.add('is-error');
@@ -301,13 +304,13 @@
       dbChip.className = 'm-chip ' + (health.database ? 'ok' : 'bad');
     } else {
       dbChip.textContent = (connInfo.total || 0) + ' CONN';
-      dbChip.className = 'm-chip ' + (problems.length > 0 ? 'warn' : 'ok');
+      dbChip.className = 'm-chip ' + (errCount > 0 ? 'warn' : 'ok');
     }
 
     var comboName = flowInfo.combo || (flowKey.value && flowKey.value !== 'idle' ? flowKey.value : '');
     el('core-combo').textContent = comboName || 'DIRECT ROUTE';
-    el('core-sub').textContent = problems.length > 0
-      ? ((connInfo.total || 0) + ' conns · ' + problems.length + ' alert')
+    el('core-sub').textContent = errCount > 0
+      ? ((connInfo.total || 0) + ' conns · ' + errCount + ' alert')
       : ((connInfo.total || 0) + ' conns · ok');
 
     var nodes = [];
@@ -349,12 +352,10 @@
 
     nodes = nodes.concat(usedMembers).concat(idleMembers);
 
-    var sortedProbs = problems.slice().sort(function (a, b) {
-      return (a.reason === 'error' ? 0 : 1) - (b.reason === 'error' ? 0 : 1);
-    });
+    var sortedProbs = problems.slice();
     for (var p = 0; p < sortedProbs.length; p++) {
       nodes.push({
-        cls: sortedProbs[p].reason === 'disabled' ? 'warn' : 'error',
+        cls: 'error',
         prov: 'CONN',
         model: sortedProbs[p].name || 'connection',
         meta: String(sortedProbs[p].reason || 'err').toUpperCase()

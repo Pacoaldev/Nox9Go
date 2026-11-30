@@ -199,10 +199,14 @@
 
     var total = typeof connInfo.total === 'number' ? connInfo.total : 0;
     var problems = Array.isArray(connInfo.problems) ? connInfo.problems : [];
-    var healthy = Math.max(0, total - problems.length);
+    // Real errors only. A disabled connection is a deliberate state: it is not a
+    // problem, and it does not count as healthy either.
+    var errCount = typeof connInfo.errorCount === 'number' ? connInfo.errorCount : problems.length;
+    var disabledCount = typeof connInfo.disabledCount === 'number' ? connInfo.disabledCount : 0;
+    var healthy = Math.max(0, total - errCount - disabledCount);
 
     el('desc-fleet').textContent = healthy + '/' + total + ' OK';
-    el('desc-fleet').className = 'pill ' + (problems.length > 0 ? 'warn' : 'ok');
+    el('desc-fleet').className = 'pill ' + (errCount > 0 ? 'bad' : 'ok');
 
     var errProv = reqInfo.errorProvider || '';
     el('desc-err').textContent = errProv ? ('ERR: ' + errProv) : 'ERR: NONE';
@@ -220,13 +224,13 @@
       el('desc-streams').innerHTML = '<div class="idle-box">' + (activeCnt > 0 ? (activeCnt + ' stream activo') : 'Sin streams en vuelo') + '</div>';
     }
 
-    el('desc-prob-cnt').textContent = String(problems.length);
-    if (problems.length === 0) {
+    el('desc-prob-cnt').textContent = String(errCount);
+    if (errCount === 0) {
       el('desc-conns').innerHTML = '<div class="conn-chip" style="border-left-color:var(--ok)"><span class="conn-text">Sin conexiones con problemas</span><span class="conn-st" style="color:var(--ok)">OK</span></div>';
     } else {
       el('desc-conns').innerHTML = problems.slice(0, 12).map(function (p) {
         var r = String(p.reason || 'error').toLowerCase();
-        var cls = r === 'disabled' ? '' : 'bad';
+        var cls = 'bad';
         return '<div class="conn-chip ' + cls + '"><span class="conn-text">' + esc(p.name || 'connection') + '</span><span class="conn-st">' + esc(r.toUpperCase()) + '</span></div>';
       }).join('');
     }

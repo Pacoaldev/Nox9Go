@@ -372,10 +372,14 @@
     var connInfo = panel.connections || {};
     var totalConns = typeof connInfo.total === 'number' ? connInfo.total : 0;
     var problems = Array.isArray(connInfo.problems) ? connInfo.problems : [];
+    // Real errors only. A disabled connection is a deliberate state: it is a neutral
+    // count, never an issue and never part of the healthy total.
+    var errCount = typeof connInfo.errorCount === 'number' ? connInfo.errorCount : problems.length;
+    var disabledCount = typeof connInfo.disabledCount === 'number' ? connInfo.disabledCount : 0;
 
     var fleetPill = el('pill-fleet');
     fleetPill.textContent = totalConns ? (totalConns + ' CONN') : (connKey.sub || '0 CONN');
-    fleetPill.className = 'pill ' + (problems.length > 0 ? 'warn' : 'ok');
+    fleetPill.className = 'pill ' + (errCount > 0 ? 'warn' : 'ok');
 
     var health = panel.health || {};
     var sysPill = el('pill-sys');
@@ -385,8 +389,8 @@
       sysPill.textContent = (dbOk ? 'DB OK' : 'DB DOWN') + ' · ' + String(tun).toUpperCase();
       sysPill.className = 'pill ' + (dbOk ? 'ok' : 'bad');
     } else {
-      sysPill.textContent = problems.length > 0 ? (problems.length + ' ISSUES') : 'ALL HEALTHY';
-      sysPill.className = 'pill ' + (problems.length > 0 ? 'warn' : 'ok');
+      sysPill.textContent = errCount > 0 ? (errCount + ' ISSUES') : 'ALL HEALTHY';
+      sysPill.className = 'pill ' + (errCount > 0 ? 'warn' : 'ok');
     }
 
     // 4. Lista derecha: si hay problemas en conexiones o miembros de combo, prioriza lo relevante
@@ -395,7 +399,7 @@
 
     for (var p = 0; p < problems.length; p++) {
       rows.push({
-        cls: problems[p].reason === 'disabled' ? 'disabled' : 'error',
+        cls: 'error',
         prov: 'CONN',
         text: problems[p].name || 'connection',
         st: String(problems[p].reason || 'error').toUpperCase()
@@ -417,10 +421,10 @@
       });
     }
 
-    el('right-title').textContent = problems.length > 0
+    el('right-title').textContent = errCount > 0
       ? 'ALERTS & COMBO CHAIN'
       : (comboName ? 'COMBO CHAIN' : 'FLEET STATUS');
-    el('right-meta').textContent = problems.length + ' ISSUES · ' + (totalConns - problems.length) + '/' + totalConns + ' OK';
+    el('right-meta').textContent = errCount + ' ISSUES · ' + (totalConns - errCount - disabledCount) + '/' + totalConns + ' OK';
 
     var list = el('feed-list');
     if (rows.length === 0) {

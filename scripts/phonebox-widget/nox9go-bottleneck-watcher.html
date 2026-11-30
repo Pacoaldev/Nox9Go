@@ -3,7 +3,8 @@
   Enfocado en:
     1) Detectar qué miembro del combo tarda más (`latencyMs` más alto y barra relativa al pico).
     2) Resaltar qué miembros han fallado (`failed`) o están en curso (`trying`).
-    3) Contabilizar cuántas conexiones están con error (`error`) o deshabilitadas (`disabled`) frente al total (`connections.total`).
+    3) Contabilizar cuántas conexiones están con error (`error`) frente al total (`connections.total`),
+       y cuántas están deshabilitadas por decisión del operador (`disabledCount`), que no son un problema.
   Compatible con ES5/ES6 (sin `?.` ni `??`) y el payload de `scripts/phonebox-push.mjs`.
 -->
 <div id="nox9go-watcher" class="hud-card" data-size="full">
@@ -332,15 +333,11 @@
     var problems = Array.isArray(connInfo.problems) ? connInfo.problems : [];
     var totalConns = typeof connInfo.total === 'number' ? connInfo.total : 0;
 
-    // Contabilizar conexiones bloqueadas/en error y deshabilitadas
-    var blockedErr = 0;
-    var disabledOff = 0;
-    for (var p = 0; p < problems.length; p++) {
-      var reason = String(problems[p].reason || 'error').toLowerCase();
-      if (reason === 'disabled') disabledOff++;
-      else blockedErr++;
-    }
-    var healthyConns = Math.max(0, totalConns - (blockedErr + disabledOff));
+    // Real errors only. A disabled connection is a deliberate state: it is reported as a
+    // neutral OFF count, never as an alert, and never as a healthy connection.
+    var blockedErr = typeof connInfo.errorCount === 'number' ? connInfo.errorCount : problems.length;
+    var disabledOff = typeof connInfo.disabledCount === 'number' ? connInfo.disabledCount : 0;
+    var healthyConns = Math.max(0, totalConns - blockedErr - disabledOff);
 
     // Contabilizar miembros fallidos en el flujo
     var failedSteps = [];
@@ -362,7 +359,7 @@
     // Cabecera y estado global
     card.classList.remove('has-warn', 'has-error');
     if (failedSteps.length > 0 || blockedErr > 0) card.classList.add('has-error');
-    else if (disabledOff > 0 || (slowest && slowest.ms >= 2500)) card.classList.add('has-warn');
+    else if (slowest && slowest.ms >= 2500) card.classList.add('has-warn');
 
     var pFail = el('pill-failed');
     pFail.textContent = failedSteps.length + ' FAILED';
@@ -374,7 +371,7 @@
 
     var pOff = el('pill-off');
     pOff.textContent = disabledOff + ' OFF';
-    pOff.className = 'pill ' + (disabledOff > 0 ? 'warn' : 'muted');
+    pOff.className = 'pill muted';
 
     // Contadores de conexiones
     el('sum-err').textContent = String(blockedErr);

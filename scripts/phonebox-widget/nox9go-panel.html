@@ -816,14 +816,17 @@
     // Pie de conexiones / alertas
     const connections = panel.connections || {};
     const problems = connections.problems || [];
-    const hasWarn = problems.length > 0;
+    // A connection the operator turned off is not a failure: only real errors raise the
+    // banner. `errorCount` is the true total; `problems` is capped for the name list.
+    const errorCount = typeof connections.errorCount === 'number' ? connections.errorCount : problems.length;
+    const hasWarn = errorCount > 0;
     const names = problems.map((item) => esc(item.name)).slice(0, 3).join(' · ');
 
     el('connections').innerHTML = `
       <div class="conn-status">
         <span class="conn-indicator ${hasWarn ? 'warn' : 'ok'}"></span>
         <span class="conn-label ${hasWarn ? 'warn' : 'ok'}">
-          ${hasWarn ? `${problems.length} NEED ATTENTION` : 'ALL PROVIDERS HEALTHY'}
+          ${hasWarn ? `${errorCount} NEED ATTENTION` : 'ALL PROVIDERS HEALTHY'}
         </span>
       </div>
       <span class="conn-names">${names}</span>

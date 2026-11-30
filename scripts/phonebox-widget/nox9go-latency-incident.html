@@ -393,17 +393,15 @@
     var totalConns = typeof connInfo.total === 'number' ? connInfo.total : 0;
     var problems = Array.isArray(connInfo.problems) ? connInfo.problems : [];
 
-    var errCount = 0;
-    var offCount = 0;
-    for (var p = 0; p < problems.length; p++) {
-      if (problems[p].reason === 'disabled') offCount++;
-      else errCount++;
-    }
+    // Real errors only. A disabled connection is a deliberate state: it is reported as a
+    // neutral OFF count, never as an alert, and never as a healthy connection.
+    var errCount = typeof connInfo.errorCount === 'number' ? connInfo.errorCount : problems.length;
+    var offCount = typeof connInfo.disabledCount === 'number' ? connInfo.disabledCount : 0;
 
-    var okConns = Math.max(0, totalConns - (errCount + offCount));
+    var okConns = Math.max(0, totalConns - errCount - offCount);
     var fleetPill = el('pill-fleet');
     fleetPill.textContent = okConns + '/' + totalConns + ' OK';
-    fleetPill.className = 'pill ' + (errCount > 0 ? 'bad' : (offCount > 0 ? 'warn' : 'ok'));
+    fleetPill.className = 'pill ' + (errCount > 0 ? 'bad' : 'ok');
 
     var cntErr = el('cnt-err');
     cntErr.textContent = errCount + ' ERR';
@@ -411,7 +409,7 @@
 
     var cntOff = el('cnt-off');
     cntOff.textContent = offCount + ' OFF';
-    cntOff.className = 'inc-chip off' + (offCount > 0 ? ' active' : '');
+    cntOff.className = 'inc-chip off';
 
     var health = panel.health || {};
     var sysPill = el('pill-sys');
@@ -434,15 +432,13 @@
 
     var rows = [];
     for (var e = 0; e < problems.length; e++) {
-      if (problems[e].reason !== 'disabled') {
-        rows.push({
-          cls: 'error',
-          prov: 'ERROR',
-          text: problems[e].name || 'connection',
-          st: 'FAILED',
-          pct: 100
-        });
-      }
+      rows.push({
+        cls: 'error',
+        prov: 'ERROR',
+        text: problems[e].name || 'connection',
+        st: 'FAILED',
+        pct: 100
+      });
     }
 
     for (var m = 0; m < members.length; m++) {

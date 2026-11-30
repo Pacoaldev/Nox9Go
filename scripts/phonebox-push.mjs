@@ -253,16 +253,20 @@ async function pushSnapshot() {
   })
 
   const problems = snap.connections.filter(
-    (item) => item.isActive === 0 || (item.lastError || '').trim() !== '',
+    (item) => item.isActive !== 0 && (item.lastError || '').trim() !== '',
   )
+  // A connection the operator turned off is a deliberate state, not a failure.
+  const disabledCount = snap.connections.filter((item) => item.isActive === 0).length
   await push('nox9go.connections', {
     value: problems.length === 0 ? 'all healthy' : `${problems.length} need attention`,
-    sub: `${snap.connections.length} configured`,
+    sub: disabledCount > 0
+      ? `${snap.connections.length} configured · ${disabledCount} off`
+      : `${snap.connections.length} configured`,
     level: problems.length === 0 ? 'ok' : 'warn',
     items: problems.slice(0, 10).map((item) => ({
       label: item.displayName || item.name || item.provider,
-      value: item.isActive === 0 ? 'disabled' : 'error',
-      level: item.isActive === 0 ? 'warn' : 'error',
+      value: 'error',
+      level: 'error',
     })),
   })
 }
@@ -307,12 +311,15 @@ function buildPanelPayload() {
     }
   })
 
-  const problems = snap.connections
-    .filter((item) => item.isActive === 0 || (item.lastError || '').trim() !== '')
+  const disabledCount = snap.connections.filter((item) => item.isActive === 0).length
+  const errored = snap.connections.filter(
+    (item) => item.isActive !== 0 && (item.lastError || '').trim() !== '',
+  )
+  const problems = errored
     .slice(0, 6)
     .map((item) => ({
       name: item.displayName || item.name || item.provider,
-      reason: item.isActive === 0 ? 'disabled' : 'error',
+      reason: 'error',
     }))
 
   return {
@@ -334,7 +341,12 @@ function buildPanelPayload() {
       trying: memberRows.filter((row) => row.status === 'trying').length,
       remaining: memberRows.filter((row) => row.status === 'unused').length,
     },
-    connections: { total: snap.connections.length, problems },
+    connections: {
+      total: snap.connections.length,
+      problems,
+      errorCount: errored.length,
+      disabledCount,
+    },
   }
 }
 

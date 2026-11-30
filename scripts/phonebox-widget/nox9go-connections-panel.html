@@ -224,40 +224,32 @@
       });
     }
 
-    var errCount = 0;
-    var disCount = 0;
+    // `problems` carries real errors only. A disabled connection is a deliberate state,
+    // so it becomes a neutral count: it never raises an alert and never reduces the
+    // healthy total.
+    var errCount = typeof panelConn.errorCount === 'number' ? panelConn.errorCount : rawProblems.length;
+    var disCount = typeof panelConn.disabledCount === 'number' ? panelConn.disabledCount : 0;
     var rows = [];
 
     for (var i = 0; i < rawProblems.length; i++) {
-      var p = rawProblems[i];
-      var reason = String(p.reason || 'error').toLowerCase();
-      var isDis = reason === 'disabled';
-      if (isDis) disCount++;
-      else errCount++;
 
       rows.push({
-        title: p.name || 'connection',
-        state: isDis ? 'disabled' : 'error',
-        badge: isDis ? 'DISABLED' : 'ERROR'
+        title: rawProblems[i].name || 'connection',
+        state: 'error',
+        badge: 'ERROR'
       });
     }
 
-    rows.sort(function (a, b) {
-      return (a.state === 'error' ? 0 : 1) - (b.state === 'error' ? 0 : 1);
-    });
-
-    var issuesCount = errCount + disCount;
-    var okCount = Math.max(0, totalConns - issuesCount);
-    var denom = Math.max(1, totalConns || issuesCount);
+    var okCount = Math.max(0, totalConns - errCount - disCount);
+    var denom = Math.max(1, totalConns || errCount);
 
     card.classList.remove('has-warn', 'has-error');
     if (errCount > 0) card.classList.add('has-error');
-    else if (disCount > 0) card.classList.add('has-warn');
 
     el('pill-active').textContent = okCount + ' HEALTHY';
     var issuePill = el('pill-issues');
-    issuePill.textContent = issuesCount + (issuesCount === 1 ? ' ISSUE' : ' ISSUES');
-    issuePill.className = 'pill ' + (errCount > 0 ? 'bad' : disCount > 0 ? 'warn' : 'ok');
+    issuePill.textContent = errCount + (errCount === 1 ? ' ISSUE' : ' ISSUES');
+    issuePill.className = 'pill ' + (errCount > 0 ? 'bad' : 'ok');
 
     el('seg-ok').style.width = ((okCount / denom) * 100) + '%';
     el('seg-err').style.width = ((errCount / denom) * 100) + '%';
@@ -266,7 +258,11 @@
     var list = el('conn-list');
     if (rows.length === 0) {
       list.innerHTML = '<li class="healthy"><span class="conn-left"><span class="conn-title">' +
-        esc(totalConns > 0 ? ('Todas las conexiones operativas (' + totalConns + ')') : 'Sin incidencias reportadas') +
+        esc(totalConns > 0
+          ? (disCount > 0
+            ? ('Sin errores · ' + disCount + ' off de ' + totalConns)
+            : ('Todas las conexiones operativas (' + totalConns + ')'))
+          : 'Sin incidencias reportadas') +
         '</span></span><span class="conn-badge ok">HEALTHY</span></li>';
     } else {
       list.innerHTML = rows.slice(0, 24).map(function (c) {
