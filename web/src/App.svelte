@@ -154,25 +154,26 @@
 
   async function loadData() {
     try {
+      // The list and the reason it is empty travel together. Assigning the
+      // error inside the callback let two overlapping loadData calls pair one
+      // read's failure with another read's (successful, empty) list.
       const [connsRes, nodesRes, combosRes, keysRes, settingsRes] = await Promise.all([
         api.getConnections().catch(() => []),
         api.getProviderNodes().catch(() => []),
         api.getCombos().catch(() => []),
         api.getApiKeys()
-          .then((keys) => {
-            apiKeysError = null
-            return keys
-          })
-          .catch((err) => {
-            apiKeysError = err instanceof Error ? err.message : String(err)
-            return []
-          }),
+          .then((keys) => ({ keys, error: null }))
+          .catch((err) => ({
+            keys: [] as APIKey[],
+            error: err instanceof Error ? err.message : String(err),
+          })),
         api.getSettings().catch(() => ({})),
       ])
       connections = connsRes
       providerNodes = nodesRes
       combos = combosRes
-      apiKeys = keysRes
+      apiKeys = keysRes.keys
+      apiKeysError = keysRes.error
       settings = settingsRes
       // Every cost surface reads the display currency from the store, so it is
       // pushed in wherever the settings land.
