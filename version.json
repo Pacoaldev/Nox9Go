@@ -1,19 +1,19 @@
 {
-  "latestVersion": "1.1.8",
-  "downloadUrl": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.8/nox9go-windows-amd64.exe",
+  "latestVersion": "1.1.9",
+  "downloadUrl": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.9/nox9go-windows-amd64.exe",
   "downloadUrls": {
-    "windows_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.8/nox9go-windows-amd64.exe",
-    "linux_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.8/nox9go-linux-amd64",
-    "linux_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.8/nox9go-linux-arm64",
-    "darwin_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.8/nox9go-darwin-amd64",
-    "darwin_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.8/nox9go-darwin-arm64"
+    "windows_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.9/nox9go-windows-amd64.exe",
+    "linux_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.9/nox9go-linux-amd64",
+    "linux_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.9/nox9go-linux-arm64",
+    "darwin_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.9/nox9go-darwin-amd64",
+    "darwin_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.9/nox9go-darwin-arm64"
   },
   "sha256": {
-    "windows_amd64": "b60469e932f4f668abdeeb46c5b99531635ce73091e729a7bb7dd62baf662566",
-    "linux_amd64": "954d055c7fdd4202ae96eb9547d3616df2b7d3ec154407b1e7abdf576ad16ea2",
-    "linux_arm64": "08e132a70abb615d77c3bb5a482bc3b11fb32556b9af2ffe6222a3e219587de3",
-    "darwin_amd64": "ac9ee0b7243a97dd9203342cc021723474b20dad89eb37c7f275eaa226b6f200",
-    "darwin_arm64": "10e83ac57e69eee4b8b66bd661b547542367f4a882944d8442933ff31203b787"
+    "windows_amd64": "733933dd59153447379aecde386346e9abae9dab97ec78d3b1ef4c1467b11282",
+    "linux_amd64": "07d71f33ca4e2c5d0586bbfeea205d6b065eeebcbd408a50b0e03d7353afe609",
+    "linux_arm64": "315c5fad694cd760b959976596145c75384a891ec9d1f1c7f72a45fdab167602",
+    "darwin_amd64": "1b653f2ce26e463856181451bda2b611384c13362a9f41de50abc6093afd2e82",
+    "darwin_arm64": "e951344b877d43167d8c06e57cb94f3ee2e1ab29d4f1e0c4079146665f26fe4d"
   },
-  "releaseNotes": "NOX9GO v1.1.8 - one whole combo-flow panel per live combo; role-based routing profiles (slash-less pi-* aliases and the X-Nox-Role header); a combo can declare the context window it advertises; the inference client refuses redirects that would move a provider credential and never prints the key it protected; a custom OpenAI-compatible node whose base URL carries a version behind a path segment answers instead of 404ing; two stale frontend test pins realigned."
+  "releaseNotes": "NOX9GO v1.1.9 - a Phone panel with a read-only device token and a paired-credential login; gateway readings, alert toasts and two extra widgets on a PhoneBox panel; blocked client IPs enforced once on the router; Brave search answers instead of returning 422; a connection the operator switched off no longer counts as a problem; the API Keys card reports a refused read instead of an empty list."
 }
