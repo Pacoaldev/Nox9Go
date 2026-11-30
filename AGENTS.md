@@ -526,13 +526,14 @@ Never widen the baseline to make a failure disappear — fix the error, or land 
 
 The dashboard is embedded in the binary and served by the same small box, usually to a phone. Weight is a review criterion here, not a matter of taste. Note the axis: §8.F governs what may enter `go.mod`; this governs what ships to the browser.
 
-Measured on `main` + the first-paint work, 2026-10-21 (`cd web && bun run build`, then `du -sh dist`):
+Measured on `main` at v1.1.9, 2026-11-30 (`cd web && bun run build`), as byte sums over `dist/` — filesystem-independent, and deliberately not `du -sh`: on Windows that reports 9.6M for this same tree because it counts cluster allocation:
 
-- `dist/` total: **4.6 MB**
-- JS bundle: 1.2 MB raw / **232 KB brotli** · CSS: 115 KB raw / **15 KB brotli** · Material Symbols woff2: **349 KB** · `dist/providers` artwork: 2.2 MB (only the views that render it)
+- `dist/` build output: **7.41 MB** (301 files) — 8.76 MB counting the `.br`/`.gz` siblings
+- JS bundle (`index-*.js`): 1362 KB raw / **262 KB brotli** · CSS: 119 KB raw / **15 KB brotli** · Material Symbols woff2: **348 KB** · `dist/providers` artwork: **3.75 MB** (only the views that render it)
 - The `.br`/`.gz` siblings are pre-compressed build output, not extra weight on the wire — see §10.I
+- Almost all of the growth since the 4.6 MB baseline is **`dist/providers` artwork (2.2 MB → 3.75 MB)** as provider marks were added. It is fetched per view, so it is not first-paint cost for a dashboard that never opens that provider.
 
-- **Report the numbers for a UI change**: `bun run build`, then `du -sh dist` and the largest files. A few percent of drift is noise; a larger jump needs a reason.
+- **Report the numbers for a UI change**: `bun run build`, then the apparent-byte sum over `dist/` (`du -sb dist` on GNU) split between real build output and the `.br`/`.gz` siblings, plus the largest files. Quote those, not `du -sh`: block allocation overstates the same tree on Windows (9.6M against 8.76 MB) and tells you nothing about how much of it is compression variants. A few percent of drift is noise; a larger jump needs a reason.
 - **A new runtime dependency has to pay for itself.** Icon packs, chart libraries, date/utility bundles and animation frameworks are the usual offenders. State what it buys and what it adds.
 - **Costs that never appear in the bundle still count**: an animation on a list that can hold hundreds of rows, a poll faster than the data changes, an unbounded client-side array, one DOM node per data point, `backdrop-filter` inside a scrolling container, and per-frame JS on a view that stays open.
 - **A visual addition that costs measurably more than it gives may be refused, with the measured reason attached** — name the asset or the per-frame cost, and what the user gets for it. "It is only a small card" is not a measurement.
@@ -556,7 +557,7 @@ This is not hypothetical: the dashboard pulled Inter, JetBrains Mono and Materia
 
 The Material Symbols variable font ships every glyph the family defines on every axis, live: **3.9 MB**. The dashboard draws a few hundred of them.
 
-`bun run vendor:fonts` (`web/scripts/vendor-fonts.ts`) writes an instanced copy to `web/src/assets/material-symbols-outlined.woff2`: the axes the stylesheet pins anyway are pinned (`wght` 400, `GRAD` 0, `opsz` 24), `FILL` keeps its full 0..1 range because the sidebar flips it, and **every glyph is kept** — 3.9 MB → **349 KB**. An icon name added to the catalog tomorrow still renders instead of showing as tofu.
+`bun run vendor:fonts` (`web/scripts/vendor-fonts.ts`) writes an instanced copy to `web/src/assets/material-symbols-outlined.woff2`: the axes the stylesheet pins anyway are pinned (`wght` 400, `GRAD` 0, `opsz` 24), `FILL` keeps its full 0..1 range because the sidebar flips it, and **every glyph is kept** — 3.9 MB → **348 KB**. An icon name added to the catalog tomorrow still renders instead of showing as tofu.
 
 - The file is committed and the generator is deterministic.
 - `web/src/lib/icon-font-budget.test.ts` pins the size budget.
