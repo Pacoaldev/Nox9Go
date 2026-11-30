@@ -1,0 +1,121 @@
+<!-- NOX9GO CONTEXT VS COMPLETION RATIO for PhoneBox -->
+<div id="nox9go-ctx" class="hud-card" data-size="full">
+  <div class="grid-overlay"></div>
+  <header class="hud-header">
+    <span class="brand">NOX9GO · TOKEN RATIO</span>
+    <span class="pill" id="ctx-avg">0 TOK/REQ</span>
+  </header>
+
+  <main class="ctx-body">
+    <div class="stat-row">
+      <div class="stat-box">
+        <span class="lbl">PROMPT IN</span>
+        <span class="val cyan" id="val-in">—</span>
+      </div>
+      <div class="stat-box">
+        <span class="lbl">COMPLETION OUT</span>
+        <span class="val purple" id="val-out">—</span>
+      </div>
+      <div class="stat-box">
+        <span class="lbl">IN / OUT RATIO</span>
+        <span class="val accent" id="val-ratio">—</span>
+      </div>
+    </div>
+
+    <div class="meter-wrap">
+      <div class="meter-labels">
+        <span id="pct-in">50% IN</span>
+        <span id="pct-out">50% OUT</span>
+      </div>
+      <div class="meter">
+        <div class="bar-in" id="bar-in" style="width:50%"></div>
+        <div class="bar-out" id="bar-out" style="width:50%"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<style>
+  :root {
+    --border: rgba(255,255,255,0.1); --ink: #f4f5f8; --muted: #7c8398;
+    --accent: #ff5c35; --cyan: #38bdf8; --purple: #a78bfa;
+    --mono: "JetBrains Mono", ui-monospace, monospace; --sans: Inter, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+  body { font-family: var(--sans); color: var(--ink); }
+  .hud-card {
+    position: relative; width: 100%; height: 100%; padding: 10px 13px; border-radius: 14px;
+    background: linear-gradient(155deg, rgba(20,23,34,0.9), rgba(10,12,18,0.95));
+    border: 1px solid var(--border); display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  }
+  .grid-overlay {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(to right, rgba(255,255,255,0.02) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.02) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+  .hud-header, .ctx-body { position: relative; z-index: 1; }
+  .hud-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .brand { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; color: var(--accent); }
+  .pill {
+    font-family: var(--mono); font-size: 10px; padding: 2px 7px; border-radius: 6px;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border); color: var(--ink);
+  }
+  .ctx-body { display: flex; flex-direction: column; gap: 10px; }
+  .stat-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .stat-box {
+    padding: 7px 9px; border-radius: 8px; background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.06); display: flex; flex-direction: column; gap: 2px;
+  }
+  .lbl { font-family: var(--mono); font-size: 9px; letter-spacing: 0.08em; color: var(--muted); }
+  .val { font-family: var(--mono); font-size: 16px; font-weight: 700; }
+  .val.cyan { color: var(--cyan); }
+  .val.purple { color: var(--purple); }
+  .val.accent { color: var(--accent); }
+  .meter-wrap { display: flex; flex-direction: column; gap: 4px; }
+  .meter-labels { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 9.5px; color: var(--muted); }
+  .meter { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.06); display: flex; gap: 2px; overflow: hidden; }
+  .bar-in { background: var(--cyan); transition: width 0.35s ease; }
+  .bar-out { background: var(--purple); transition: width 0.35s ease; }
+</style>
+
+<script>
+  var el = function (id) { return document.getElementById(id); };
+  var fmt = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+
+  function getPanel(data) {
+    if (!data) return null;
+    var items = data.items || data;
+    var entry = items['nox9go.panel'];
+    if (!entry) return null;
+    return entry.data !== undefined ? entry.data : entry;
+  }
+
+  function render(data) {
+    var panel = getPanel(data);
+    if (!panel || !panel.today) return;
+    var t = panel.today;
+    var req = Number(t.requests) || 0;
+    var pIn = Number(t.promptTokens) || 0;
+    var cOut = Number(t.completionTokens) || 0;
+    var tot = pIn + cOut;
+
+    el('val-in').textContent = fmt.format(pIn);
+    el('val-out').textContent = fmt.format(cOut);
+    el('val-ratio').textContent = cOut > 0 ? ((pIn / cOut).toFixed(1) + '×') : '—';
+    el('ctx-avg').textContent = req > 0 ? (fmt.format(Math.round(tot / req)) + ' TOK/REQ') : '0 TOK/REQ';
+
+    var pctIn = tot > 0 ? Math.max(5, Math.min(95, Math.round((pIn / tot) * 100))) : 50;
+    var pctOut = 100 - pctIn;
+    el('bar-in').style.width = pctIn + '%';
+    el('bar-out').style.width = pctOut + '%';
+    el('pct-in').textContent = pctIn + '% IN';
+    el('pct-out').textContent = pctOut + '% OUT';
+  }
+
+  if (window.phonebox && typeof phonebox.on === 'function') {
+    phonebox.on('push', render);
+    if (phonebox.data) render(phonebox.data);
+  }
+</script>

@@ -1,0 +1,459 @@
+<!--
+  NOX9GO COMBO BOTTLENECK & FALLBACK WATCHER for PhoneBox
+  Enfocado en:
+    1) Detectar qué miembro del combo tarda más (`latencyMs` más alto y barra relativa al pico).
+    2) Resaltar qué miembros han fallado (`failed`) o están en curso (`trying`).
+    3) Contabilizar cuántas conexiones están con error (`error`) o deshabilitadas (`disabled`) frente al total (`connections.total`).
+  Compatible con ES5/ES6 (sin `?.` ni `??`) y el payload de `scripts/phonebox-push.mjs`.
+-->
+<div id="nox9go-watcher" class="hud-card" data-size="full">
+  <div class="ambient-glow"></div>
+  <div class="grid-overlay"></div>
+
+  <header class="hud-header">
+    <div class="brand-group">
+      <div class="live-beacon">
+        <span class="ping"></span>
+        <span class="dot"></span>
+      </div>
+      <div class="brand-titles">
+        <span class="brand-name">NOX9GO</span>
+        <span class="brand-sub">BOTTLENECK &amp; FALLBACK WATCHER</span>
+      </div>
+    </div>
+
+    <div class="status-cluster">
+      <span class="pill bad" id="pill-failed">0 FAILED</span>
+      <span class="pill warn" id="pill-blocked">0 BLOCKED</span>
+      <span class="pill" id="pill-off">0 OFF</span>
+    </div>
+  </header>
+
+  <main class="hud-body">
+    <!-- IZQUIERDA: CUELLO DE BOTELLA + CONTADORES DE CONEXIONES -->
+    <section class="pane left-pane">
+      <div class="pane-head">
+        <span class="micro-label">SLOWEST STEP</span>
+        <span class="combo-pill" id="watcher-combo">no combo</span>
+      </div>
+
+      <div class="bottleneck-hero" id="bottleneck-hero">
+        <div class="hero-top">
+          <span class="hero-prov" id="hero-prov">STANDBY</span>
+          <span class="hero-lat" id="hero-lat">—</span>
+        </div>
+        <div class="hero-model" id="hero-model">Sin latencias registradas en el combo</div>
+        <div class="hero-sub" id="hero-sub">Esperando tráfico de enrutamiento...</div>
+      </div>
+
+      <div class="conn-summary-box">
+        <div class="sum-cell bad">
+          <span class="sum-lbl">ERROR / LOCK</span>
+          <span class="sum-num" id="sum-err">0</span>
+        </div>
+        <div class="sum-cell warn">
+          <span class="sum-lbl">DISABLED</span>
+          <span class="sum-num" id="sum-off">0</span>
+        </div>
+        <div class="sum-cell ok">
+          <span class="sum-lbl">HEALTHY</span>
+          <span class="sum-num" id="sum-ok">0</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- DERECHA: RANKING DE LATENCIA Y FALLOS DEL COMBO -->
+    <section class="pane right-pane">
+      <div class="pane-head">
+        <span class="micro-label">COMBO LATENCY &amp; FAILURE RANK</span>
+        <span class="micro-label" id="rank-meta">0 STEPS</span>
+      </div>
+
+      <ul class="rank-list" id="rank-list"></ul>
+    </section>
+  </main>
+</div>
+
+<style>
+  :root {
+    --surface: rgba(255, 255, 255, 0.035);
+    --border: rgba(255, 255, 255, 0.09);
+    --ink: #f4f5f8;
+    --ink-dim: #9aa0b2;
+    --ink-muted: #646a7d;
+    --accent: #ff5c35;
+    --accent-glow: rgba(255, 92, 53, 0.22);
+    --ok: #34d399;
+    --ok-glow: rgba(52, 211, 153, 0.2);
+    --warn: #fbbf24;
+    --warn-glow: rgba(251, 191, 36, 0.26);
+    --bad: #f87171;
+    --bad-glow: rgba(248, 113, 113, 0.28);
+    --font-sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+  body { font-family: var(--font-sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  .hud-card {
+    position: relative; width: 100%; height: 100%;
+    display: flex; flex-direction: column; gap: 8px; padding: 10px 13px;
+    border-radius: 14px;
+    background: linear-gradient(155deg, rgba(20, 23, 34, 0.9) 0%, rgba(10, 12, 18, 0.95) 100%);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+
+  .grid-overlay {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+    background-size: 18px 18px; pointer-events: none; z-index: 0;
+  }
+
+  .ambient-glow {
+    position: absolute; top: -35%; left: -10%; width: 55%; height: 80%;
+    background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
+    filter: blur(18px); pointer-events: none; z-index: 0; transition: background 0.4s ease;
+  }
+  .hud-card.has-warn .ambient-glow { background: radial-gradient(circle, var(--warn-glow) 0%, transparent 70%); }
+  .hud-card.has-error .ambient-glow { background: radial-gradient(circle, var(--bad-glow) 0%, transparent 70%); }
+
+  .hud-header, .hud-body { position: relative; z-index: 1; }
+
+  .hud-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
+  .brand-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .live-beacon { position: relative; width: 9px; height: 9px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .live-beacon .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .live-beacon .ping {
+    position: absolute; width: 100%; height: 100%; border-radius: 50%;
+    background: var(--ok); opacity: 0.65; animation: pulse-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  }
+  .hud-card.has-warn .live-beacon .dot,
+  .hud-card.has-warn .live-beacon .ping { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .hud-card.has-error .live-beacon .dot,
+  .hud-card.has-error .live-beacon .ping { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+
+  @keyframes pulse-ring {
+    0% { transform: scale(0.8); opacity: 0.75; }
+    80%, 100% { transform: scale(2.3); opacity: 0; }
+  }
+
+  .brand-titles { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+  .brand-name {
+    font-size: 13px; font-weight: 800; letter-spacing: 0.16em;
+    background: linear-gradient(90deg, #ff7854 0%, #ff4d24 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .brand-sub { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.1em; color: var(--ink-muted); white-space: nowrap; }
+
+  .status-cluster { display: flex; align-items: center; gap: 5px; flex: none; }
+  .pill {
+    padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--ink-dim);
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700; white-space: nowrap;
+  }
+  .pill.bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.1); }
+  .pill.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
+  .pill.muted { color: var(--ink-muted); border-color: rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.02); }
+
+  .hud-body {
+    flex: 1; min-height: 0;
+    display: grid; grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 8px; overflow: hidden;
+  }
+  .hud-card[data-size="wide"] .hud-body {
+    grid-template-columns: 0.92fr 1.08fr; grid-template-rows: 1fr; column-gap: 10px;
+  }
+
+  .pane {
+    display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.06);
+    min-height: 0; overflow: hidden;
+  }
+
+  .pane-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-bottom: 5px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); flex: none;
+  }
+
+  .micro-label {
+    font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
+    letter-spacing: 0.09em; color: var(--ink-muted); text-transform: uppercase;
+  }
+
+  .combo-pill {
+    font-family: var(--font-mono); font-size: 9.5px; font-weight: 700;
+    color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px;
+  }
+
+  /* HERO CUELLO DE BOTELLA */
+  .bottleneck-hero {
+    flex: 1; min-height: 0;
+    display: flex; flex-direction: column; justify-content: center; gap: 3px;
+    padding: 7px 9px; border-radius: 8px;
+    background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.06);
+    border-left: 3px solid var(--accent);
+  }
+  .bottleneck-hero.slow { border-left-color: var(--warn); background: rgba(251, 191, 36, 0.06); }
+  .bottleneck-hero.fail { border-left-color: var(--bad); background: rgba(248, 113, 113, 0.08); }
+
+  .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .hero-prov {
+    font-family: var(--font-mono); font-size: 9.5px; font-weight: 700;
+    color: #ff9478; text-transform: uppercase;
+  }
+  .hero-lat {
+    font-family: var(--font-mono); font-size: 13px; font-weight: 800; color: var(--warn);
+  }
+  .bottleneck-hero.fail .hero-lat { color: var(--bad); }
+
+  .hero-model {
+    font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hero-sub {
+    font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* CONTADORES DE CONEXIONES */
+  .conn-summary-box {
+    flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px;
+  }
+  .sum-cell {
+    padding: 5px 7px; border-radius: 7px;
+    background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.05);
+    display: flex; flex-direction: column; gap: 1px;
+  }
+  .sum-lbl { font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.06em; color: var(--ink-muted); }
+  .sum-num { font-family: var(--font-mono); font-size: 13px; font-weight: 800; color: var(--ink); }
+  .sum-cell.bad .sum-num { color: var(--bad); }
+  .sum-cell.warn .sum-num { color: var(--warn); }
+  .sum-cell.ok .sum-num { color: var(--ok); }
+
+  /* RANKING DERECHA */
+  .rank-list {
+    list-style: none; margin: 0; padding: 0;
+    display: flex; flex-direction: column; gap: 4px; overflow: hidden;
+  }
+  .rank-list li {
+    display: flex; flex-direction: column; gap: 3px;
+    padding: 4px 8px; border-radius: 7px;
+    background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05);
+    border-left: 3px solid transparent; min-width: 0;
+  }
+  .rank-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+  .rank-left { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .prov-chip {
+    padding: 1px 5px; border-radius: 4px;
+    background: rgba(255, 92, 53, 0.16); border: 1px solid rgba(255, 92, 53, 0.32);
+    color: #ff9478; font-family: var(--font-mono); font-size: 9px; font-weight: 700; flex: none;
+  }
+  .rank-model {
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .rank-metric {
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+    color: var(--ink-dim); white-space: nowrap; flex: none;
+  }
+
+  .bar-bg { height: 3px; width: 100%; border-radius: 99px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+  .bar-fg { height: 100%; border-radius: 99px; background: var(--ok); transition: width 0.35s ease; }
+
+  .rank-list li.failed { border-left-color: var(--bad); background: rgba(248, 113, 113, 0.09); }
+  .rank-list li.failed .rank-metric { color: var(--bad); }
+  .rank-list li.failed .bar-fg { background: var(--bad); }
+
+  .rank-list li.trying { border-left-color: var(--warn); background: rgba(251, 191, 36, 0.07); }
+  .rank-list li.trying .rank-metric { color: var(--warn); }
+  .rank-list li.trying .bar-fg { background: var(--warn); }
+
+  .rank-list li.answered { border-left-color: var(--ok); }
+  .rank-list li.answered .rank-metric { color: var(--ok); }
+
+  .rank-list li.unused { opacity: 0.45; }
+
+  .hud-card[data-size="tiny"] .brand-sub,
+  .hud-card[data-size="tiny"] .conn-summary-box { display: none; }
+</style>
+
+<script>
+  var el = function (id) { return document.getElementById(id); };
+  var card = el('nox9go-watcher');
+
+  function esc(str) {
+    var s = (str === null || str === undefined) ? '' : String(str);
+    return s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function extractKey(data, key) {
+    if (!data) return null;
+    var items = data.items || data;
+    var entry = items[key];
+    if (!entry) return null;
+    return entry.data !== undefined ? entry.data : entry;
+  }
+
+  function seconds(ms) {
+    return ms ? ((Math.round(ms / 100) / 10).toFixed(1) + 's') : '';
+  }
+
+  function fit() {
+    var h = card.clientHeight;
+    var w = card.clientWidth;
+    card.dataset.size = h < 120 ? 'tiny' : (w > 450 && h >= 145) ? 'wide' : 'full';
+
+    var list = el('rank-list');
+    for (var i = 0; i < list.children.length; i++) {
+      list.children[i].style.display = '';
+    }
+    var keep = list.children.length;
+    while (keep > 0 && list.scrollHeight > list.clientHeight + 1) {
+      list.children[--keep].style.display = 'none';
+    }
+  }
+
+  function render(data) {
+    var panel = extractKey(data, 'nox9go.panel') || {};
+    var flowKey = extractKey(data, 'nox9go.flow') || {};
+    var flowInfo = panel.flow || {};
+    var connInfo = panel.connections || {};
+
+    var members = Array.isArray(flowInfo.members) ? flowInfo.members : [];
+    var problems = Array.isArray(connInfo.problems) ? connInfo.problems : [];
+    var totalConns = typeof connInfo.total === 'number' ? connInfo.total : 0;
+
+    // Contabilizar conexiones bloqueadas/en error y deshabilitadas
+    var blockedErr = 0;
+    var disabledOff = 0;
+    for (var p = 0; p < problems.length; p++) {
+      var reason = String(problems[p].reason || 'error').toLowerCase();
+      if (reason === 'disabled') disabledOff++;
+      else blockedErr++;
+    }
+    var healthyConns = Math.max(0, totalConns - (blockedErr + disabledOff));
+
+    // Contabilizar miembros fallidos en el flujo
+    var failedSteps = [];
+    var slowCandidates = [];
+    var peakMs = 0;
+
+    for (var i = 0; i < members.length; i++) {
+      var m = members[i];
+      var st = String(m.status || 'unused').toLowerCase();
+      var ms = Number(m.latencyMs) || 0;
+      if (ms > peakMs) peakMs = ms;
+      if (st === 'failed') failedSteps.push(m);
+      if (ms > 0) slowCandidates.push({ member: m, ms: ms, st: st });
+    }
+
+    slowCandidates.sort(function (a, b) { return b.ms - a.ms; });
+    var slowest = slowCandidates.length > 0 ? slowCandidates[0] : null;
+
+    // Cabecera y estado global
+    card.classList.remove('has-warn', 'has-error');
+    if (failedSteps.length > 0 || blockedErr > 0) card.classList.add('has-error');
+    else if (disabledOff > 0 || (slowest && slowest.ms >= 2500)) card.classList.add('has-warn');
+
+    var pFail = el('pill-failed');
+    pFail.textContent = failedSteps.length + ' FAILED';
+    pFail.className = 'pill ' + (failedSteps.length > 0 ? 'bad' : 'muted');
+
+    var pBlk = el('pill-blocked');
+    pBlk.textContent = blockedErr + ' LOCK/ERR';
+    pBlk.className = 'pill ' + (blockedErr > 0 ? 'bad' : 'muted');
+
+    var pOff = el('pill-off');
+    pOff.textContent = disabledOff + ' OFF';
+    pOff.className = 'pill ' + (disabledOff > 0 ? 'warn' : 'muted');
+
+    // Contadores de conexiones
+    el('sum-err').textContent = String(blockedErr);
+    el('sum-off').textContent = String(disabledOff);
+    el('sum-ok').textContent = String(healthyConns);
+
+    var comboName = flowInfo.combo || (flowKey.value && flowKey.value !== 'idle' ? flowKey.value : 'no combo');
+    el('watcher-combo').textContent = comboName;
+
+    // Hero de cuello de botella / fallo
+    var hero = el('bottleneck-hero');
+    hero.classList.remove('slow', 'fail');
+
+    if (failedSteps.length > 0) {
+      var firstFail = failedSteps[0];
+      hero.classList.add('fail');
+      el('hero-prov').textContent = firstFail.provider || 'FAILED STEP';
+      el('hero-lat').textContent = 'FAIL (' + failedSteps.length + ')';
+      el('hero-model').textContent = firstFail.model || 'unknown model';
+      el('hero-sub').textContent = slowest
+        ? ('Pico latencia: ' + (slowest.member.model || '') + ' · ' + seconds(slowest.ms))
+        : 'Fallback activado por fallo de miembro';
+    } else if (slowest) {
+      if (slowest.ms >= 2000) hero.classList.add('slow');
+      el('hero-prov').textContent = slowest.member.provider || 'SLOWEST STEP';
+      el('hero-lat').textContent = seconds(slowest.ms);
+      el('hero-model').textContent = slowest.member.model || 'unknown model';
+      el('hero-sub').textContent = 'Mayor latencia observada en ' + comboName;
+    } else {
+      el('hero-prov').textContent = 'STANDBY';
+      el('hero-lat').textContent = '—';
+      el('hero-model').textContent = 'Sin latencias ni fallos en combo';
+      el('hero-sub').textContent = totalConns ? (healthyConns + '/' + totalConns + ' conexiones sanas') : 'Esperando datos';
+    }
+
+    // Ranking en lista derecha: fallidos primero, luego ordenados por mayor latencia
+    var ranked = members.slice().sort(function (a, b) {
+      var af = a.status === 'failed' ? 0 : 1;
+      var bf = b.status === 'failed' ? 0 : 1;
+      if (af !== bf) return af - bf;
+      return (Number(b.latencyMs) || 0) - (Number(a.latencyMs) || 0);
+    });
+
+    el('rank-meta').textContent = ranked.length + ' STEPS' + (peakMs > 0 ? (' · MAX ' + seconds(peakMs)) : '');
+
+    var list = el('rank-list');
+    if (ranked.length === 0) {
+      list.innerHTML = '<li class="unused"><div class="rank-top"><div class="rank-left"><span class="rank-model">Sin miembros de combo activos</span></div><span class="rank-metric">—</span></div></li>';
+    } else {
+      list.innerHTML = ranked.slice(0, 10).map(function (m) {
+        var st = m.status || 'unused';
+        var ms = Number(m.latencyMs) || 0;
+        var pct = st === 'failed' ? 100 : (peakMs > 0 && ms > 0 ? Math.max(12, Math.min(100, Math.round((ms / peakMs) * 100))) : 0);
+        var metric = st === 'failed' ? 'FAILED'
+          : st === 'trying' ? 'TRYING'
+          : (seconds(ms) || (st === 'answered' ? 'OK' : 'UNUSED'));
+
+        return '<li class="' + esc(st) + '">' +
+          '<div class="rank-top">' +
+            '<div class="rank-left">' +
+              (m.provider ? '<span class="prov-chip">' + esc(m.provider) + '</span>' : '') +
+              '<span class="rank-model">' + esc(m.model || '') + '</span>' +
+            '</div>' +
+            '<span class="rank-metric">' + esc(metric) + '</span>' +
+          '</div>' +
+          (pct > 0 ? '<div class="bar-bg"><div class="bar-fg" style="width:' + pct + '%"></div></div>' : '') +
+        '</li>';
+      }).join('');
+    }
+
+    fit();
+  }
+
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(card);
+  else window.addEventListener('resize', fit);
+  fit();
+
+  if (window.phonebox && typeof phonebox.on === 'function') {
+    phonebox.on('push', render);
+    if (phonebox.data) render(phonebox.data);
+  }
+</script>
