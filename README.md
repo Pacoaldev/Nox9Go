@@ -205,7 +205,7 @@ netsh advfirewall firewall add rule name="NOX9GO gateway 20130" dir=in action=al
 <img src="assets/screenshots/16PhoneBox-gateway.png" alt="Tarjeta de NOX9GO en PhoneBox: requests del día, tokens de entrada y salida, estado de la base y del túnel, y el combo activo con cada miembro y su latencia" width="480"/>
 
 <details>
-<summary>Más capturas del panel (4)</summary>
+<summary>Más capturas del panel (6)</summary>
 <table>
   <tr>
     <td align="center"><b>Control deck</b><br><img src="assets/screenshots/12PhoneBox-home.png" alt="Control deck de PhoneBox con reloj, clima, media y uso de CPU, GPU, RAM y red" width="440"/></td>
@@ -214,6 +214,10 @@ netsh advfirewall firewall add rule name="NOX9GO gateway 20130" dir=in action=al
   <tr>
     <td align="center"><b>CPU, GPU, memoria y red</b><br><img src="assets/screenshots/14PhoneBox-comp.png" alt="Detalle de CPU, GPU, memoria y red en PhoneBox" width="440"/></td>
     <td align="center"><b>Accesos directos</b><br><img src="assets/screenshots/15PhoneBox-dock.png" alt="Accesos directos del teléfono: terminal, archivos, VS Code, navegador y controles del sistema" width="440"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Ruteo del combo</b><br><img src="assets/screenshots/17PhoneBox-routing.png" alt="Topología de ruteo del combo MinionsELITE en PhoneBox: el combo en el centro con sus seis miembros y la latencia de cada uno, y arriba los requests y tokens del día, lo que está en vuelo y el estado de la base" width="440"/></td>
+    <td align="center"><b>Bottleneck y fallback</b><br><img src="assets/screenshots/18PhoneBox-watcher.png" alt="Watcher de cuello de botella: el paso más lento del combo con su latencia, el ranking de miembros por latencia relativa con su estado, y el reparto entre errores, conexiones deshabilitadas y sanas" width="440"/></td>
   </tr>
 </table>
 </details>
