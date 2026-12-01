@@ -25,9 +25,20 @@ func (r *Repo) UpdateProviderConnection(id string, name string, priority *int, i
 	if name != "" {
 		nameVal = name
 	}
+	// Seal before the write, like UpdateConnectionData: the edit modal sends the
+	// raw credential, and a session cookie that stays readable in `data` is
+	// account access sitting in the SQLite file. Empty payloads (a rename or a
+	// toggle) carry no credential and are stored verbatim.
+	sealed := data
+	if data != "" {
+		var err error
+		if sealed, err = r.sealOnWrite(id, data); err != nil {
+			return err
+		}
+	}
 	_, err := r.db.Exec(
 		`UPDATE providerConnections SET name = ?, priority = ?, isActive = ?, data = ?, updatedAt = ? WHERE id = ?`,
-		nameVal, priority, activeInt, data, now, id,
+		nameVal, priority, activeInt, sealed, now, id,
 	)
 	if err != nil {
 		return fmt.Errorf("update provider connection %s: %w", id, err)
