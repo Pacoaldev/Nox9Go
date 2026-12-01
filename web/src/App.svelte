@@ -48,6 +48,7 @@
   import { PROVIDER_CATALOG } from './lib/providers'
   import { getIconPath } from './components/connections/types'
   import { isNavHidden, normalizeHiddenNav, normalizeNavOrder } from './lib/nav'
+  import { DEVICE_MODE_TAB, isTabAllowed, resolveAccessMode } from './lib/accessMode'
   import { setHiddenNavEntries } from './lib/navVisibility.svelte'
   import { setDisplayCurrency } from './lib/currency.svelte'
 
@@ -93,8 +94,25 @@
 
   let isLoading = $state(true)
   let isAuthChecking = $state(true)
-  let isAuthenticatedState = $state(false)
+  // Two credentials, kept apart because they are not the same authorization:
+  // the server-verified password session, and the read-only token a paired
+  // phone stores. Collapsing both into one "logged in" flag is what let a
+  // stored device token draw the whole dashboard (lib/accessMode.ts).
+  let sessionAuthenticated = $state(false)
+  let deviceToken = $state('')
   let requireLogin = $state(false)
+  const accessMode = $derived(
+    resolveAccessMode({ requireLogin, sessionAuthenticated, deviceToken })
+  )
+  const isAuthenticatedState = $derived(accessMode !== 'anonymous')
+
+  // The same rule for a URL this component never routed through navigate():
+  // a bookmark, a back navigation, or a first load on /dashboard/quota.
+  $effect(() => {
+    if (!isAuthChecking && accessMode === 'device' && !isTabAllowed(accessMode, activeTab)) {
+      navigate(DEVICE_MODE_TAB, true)
+    }
+  })
   let isCreateComboOpen = $state(false)
   let isMobileMenuOpen = $state(false)
   let selectedProviderId = $state<string | null>(
@@ -110,6 +128,11 @@
   )
 
   function navigate(tab: ActiveTab, replace = false, providerId?: string | null) {
+    // A device credential has exactly one screen. A link, an alert or a deep
+    // link aimed anywhere else goes to the panel instead of to a view the
+    // server refuses with 403 — which the Quota Tracker used to draw on every
+    // card in place of the quota.
+    if (accessMode === 'device' && !isTabAllowed(accessMode, tab)) tab = DEVICE_MODE_TAB
     activeTab = tab
     selectedMedia = null
     if (tab === 'connections') {
@@ -188,24 +211,16 @@
     try {
       const authStatus = await api.checkRequireLogin()
       requireLogin = !!authStatus.requireLogin
-      if (requireLogin) {
-        // When login is required, only the server-verified session cookie is authoritative.
-        // A paired phone is the one exception: it carries a read-only device
-        // credential instead of a session, and the server still enforces what
-        // that credential may reach (the panel reads). Without this branch the
-        // phone bounced to /login, the one page a device token can never
-        // satisfy, so the panel was unreachable on the hardware it exists for.
-        isAuthenticatedState = !!authStatus.authenticated || getStoredDeviceToken() !== ''
-        if (!isAuthenticatedState) {
-          sessionStorage.removeItem('nox9go_auth')
-          localStorage.removeItem('nox9go_auth')
-        }
-      } else {
-        isAuthenticatedState = true
+      // Only the server-verified session is a login. The stored device token is
+      // a separate, read-only credential: the server enforces what it may reach.
+      sessionAuthenticated = !!authStatus.authenticated
+      deviceToken = getStoredDeviceToken()
+      if (requireLogin && !isAuthenticatedState) {
+        sessionStorage.removeItem('nox9go_auth')
+        localStorage.removeItem('nox9go_auth')
       }
     } catch {
       requireLogin = false
-      isAuthenticatedState = true
     } finally {
       isAuthChecking = false
     }
@@ -213,7 +228,7 @@
 
   onMount(() => {
     const unsubscribeUnauthorized = onUnauthorized(() => {
-      isAuthenticatedState = false
+      sessionAuthenticated = false
       requireLogin = true
       if (activeTab !== 'login') {
         navigate('login', true)
@@ -227,7 +242,11 @@
         }
       } else {
         if (activeTab === 'login') {
-          navigate(getStoredDeviceToken() !== '' ? 'panel' : 'endpoint', true)
+          // The landing screen follows the credential, not the token: an
+          // operator session lands on the dashboard even when a device token is
+          // also stored in the browser, and only a device credential lands on
+          // the panel.
+          navigate(accessMode === 'device' ? DEVICE_MODE_TAB : 'endpoint', true)
         }
         loadData()
         startDashboardStatusPolling()
@@ -345,7 +364,7 @@
 {:else if (requireLogin && !isAuthenticatedState) || activeTab === 'login'}
   <LoginView
     onSuccess={() => {
-      isAuthenticatedState = true
+      sessionAuthenticated = true
       loadData()
       if (activeTab === 'login') {
         navigate('endpoint')
@@ -367,28 +386,31 @@
       ></div>
     {/if}
 
-    <!-- Left Sidebar -->
-    <div
-      class="fixed inset-y-0 left-0 z-50 lg:static transition-transform duration-300 transform lg:transform-none {isMobileMenuOpen
-        ? 'translate-x-0'
-        : '-translate-x-full lg:translate-x-0 pointer-events-none lg:pointer-events-auto'}"
-    >
-      <Sidebar
-        bind:activeTab
-        navigate={(tab, replace) => {
-          navigate(tab, replace, null)
-        }}
-        activeConnections={activeConnectionsCount}
-        totalConnections={connections.length}
-        onClose={() => (isMobileMenuOpen = false)}
-        bind:showUpdateModal={isUpdateModalOpen}
-        bind:updateInfo={systemUpdateInfo}
-        bind:version={systemVersion}
-        bind:collapsed={sidebarCollapsed}
-        hiddenNav={hiddenNav}
-        navOrder={navOrder}
-      />
-    </div>
+    <!-- Left Sidebar: a device credential gets the panel only, so it gets no
+         navigation at all. Every entry there would land on a refused read. -->
+    {#if accessMode !== 'device'}
+      <div
+        class="fixed inset-y-0 left-0 z-50 lg:static transition-transform duration-300 transform lg:transform-none {isMobileMenuOpen
+          ? 'translate-x-0'
+          : '-translate-x-full lg:translate-x-0 pointer-events-none lg:pointer-events-auto'}"
+      >
+        <Sidebar
+          bind:activeTab
+          navigate={(tab, replace) => {
+            navigate(tab, replace, null)
+          }}
+          activeConnections={activeConnectionsCount}
+          totalConnections={connections.length}
+          onClose={() => (isMobileMenuOpen = false)}
+          bind:showUpdateModal={isUpdateModalOpen}
+          bind:updateInfo={systemUpdateInfo}
+          bind:version={systemVersion}
+          bind:collapsed={sidebarCollapsed}
+          hiddenNav={hiddenNav}
+          navOrder={navOrder}
+        />
+      </div>
+    {/if}
 
     <!-- Global Update Modal & Disconnected Overlay outside of transform containers -->
     <UpdateModal
@@ -411,7 +433,7 @@
         onMenuClick={() => (isMobileMenuOpen = !isMobileMenuOpen)}
         onAlertsClick={() => navigate('connections', false, null)}
         onLogout={() => {
-          isAuthenticatedState = false
+          sessionAuthenticated = false
           navigate('login')
         }}
         updateInfo={systemUpdateInfo}
@@ -420,6 +442,22 @@
 
       <main class="flex-1 overflow-y-auto custom-scrollbar p-6 lg:p-10">
         <div class="max-w-7xl mx-auto">
+          {#if accessMode === 'device'}
+            <div
+              class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-amber-500/40 bg-amber-500/10 p-3"
+            >
+              <p class="text-xs text-amber-700 dark:text-amber-300">
+                Read-only device mode — this browser is paired as a phone, so it reads the panel and nothing else.
+              </p>
+              <button
+                type="button"
+                onclick={() => navigate('login')}
+                class="rounded-[10px] border border-amber-500/50 px-3 py-1.5 font-code text-xs text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
+              >
+                Sign in with the dashboard password
+              </button>
+            </div>
+          {/if}
           {#if isLoading}
             <div class="flex flex-col items-center justify-center h-[70vh] gap-3 text-text-muted">
               <Loader2 class="w-7 h-7 animate-spin text-brand-500" />
