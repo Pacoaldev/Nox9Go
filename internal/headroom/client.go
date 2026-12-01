@@ -143,10 +143,7 @@ func (c *HeadroomClient) Compress(ctx context.Context, body []byte, model string
 	if timeoutMs <= 0 {
 		timeoutMs = DefaultTimeoutMs
 	}
-	// A base URL is an operator setting and may end with a slash; appending
-	// "/v1/compress" to it verbatim produced "//v1/compress", which the proxy
-	// answers 404 — compression then silently never ran.
-	endpoint := strings.TrimRight(c.baseURL, "/") + "/v1/compress"
+	endpoint := c.baseURL + "/v1/compress"
 
 	reqCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
