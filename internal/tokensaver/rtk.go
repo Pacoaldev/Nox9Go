@@ -421,6 +421,11 @@ func CompressTextDetailedWithCommand(text string, command string, cfg RTKConfig)
 	}
 
 	trimmed := strings.TrimSpace(curr)
+	if capped := applyParityCaps(trimmed, command); capped != trimmed {
+		curr = capped
+		trimmed = capped
+		techniques = append(techniques, "parity-caps")
+	}
 	cat := DetectCategory(trimmed)
 
 	// 2. Filter matching (OmniRoute 55 RTK Filters & category filtering)
