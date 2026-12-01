@@ -237,3 +237,15 @@ func TestVaultNestedUnopenableSlot(t *testing.T) {
 		t.Fatalf("migration with unopenable slot: %v", err)
 	}
 }
+
+// TestUsageCookieIsASealedField guards the Cursor session cookie. It is a
+// WorkosCursorSessionToken, which grants account access on its own, so it must
+// be stored under a name the vault seals — not as plaintext connection data.
+func TestUsageCookieIsASealedField(t *testing.T) {
+	for _, name := range providerSpecificSecretFields {
+		if name == "usageCookie" {
+			return
+		}
+	}
+	t.Fatal(`"usageCookie" is not in providerSpecificSecretFields, so a session cookie stored there would be plaintext`)
+}

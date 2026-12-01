@@ -24,6 +24,7 @@
     priority?: number
     apiKey?: string
     testStatus?: string
+    providerSpecificData?: Record<string, unknown>
   }
 
   type TestStatus = 'ok' | 'error' | null
@@ -91,6 +92,13 @@
   // A typed replacement key plus the verdict of the last probe against it.
   // Both are per-open and never persisted.
   let apiKey = $state('')
+  // Cursor publishes no plan allowance the gateway's API key can read, so the
+  // card falls back to observed traffic. A WorkosCursorSessionToken pasted here
+  // unlocks the real allowance. It is sealed by the vault under usageCookie, and
+  // the value never comes back on read, so an empty field means "keep what is on
+  // file" rather than "clear it".
+  let usageCookie = $state('')
+  let isCursor = $derived(connection.provider === 'cursor')
   let keyCheck = $state<CredentialCheck>(null)
   let keyError = $state<string | null>(null)
   let isCheckingKey = $state(false)
@@ -151,6 +159,10 @@
       // recreating the un-reorderable pair the reorder endpoint repairs.
       if (priority !== seededPriority) {
         payload.priority = priority
+      }
+      const trimmedCookie = usageCookie.trim()
+      if (trimmedCookie) {
+        payload.providerSpecificData = { usageCookie: trimmedCookie }
       }
       const rotation = credentialUpdate(apiKey)
       if (rotation) {
@@ -247,6 +259,25 @@
           {:else if keyError}
             <p class="mt-1.5 text-xs text-red-500">{keyError}</p>
           {/if}
+        </div>
+      {/if}
+      {#if isCursor}
+        <div>
+          <label class="block text-xs font-medium text-text-muted mb-1" for="edit-conn-usage-cookie">
+            Cursor session cookie (optional)
+          </label>
+          <input
+            id="edit-conn-usage-cookie"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="user_..."
+            bind:value={usageCookie}
+            class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background text-text-main focus:outline-none focus:border-primary"
+          />
+          <p class="mt-1.5 text-xs text-text-subtle">
+            Pasted from cursor.com under the <code>WorkosCursorSessionToken</code> cookie — it starts with <code>user_</code>, and it is not the <code>crsr_</code>/<code>grok_</code> API key. It unlocks the real plan allowance in Quota Tracker; leave it blank to keep the cookie already stored.
+          </p>
         </div>
       {/if}
 

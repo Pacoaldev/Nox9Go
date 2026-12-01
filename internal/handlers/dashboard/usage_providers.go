@@ -131,6 +131,8 @@ func fetchProviderUsage(ctx context.Context, provider string, data map[string]an
 		return fetchZedUsage(ctx, accessToken, psd), true
 	case "tokenharbor":
 		return fetchTokenHarborUsage(ctx, firstNonEmptyStr(apiKey, accessToken)), true
+	case "cursor":
+		return fetchCursorUsage(ctx, firstNonEmptyStr(apiKey, accessToken), psdStr(psd, cursorUsageCookieKey)), true
 	default:
 		return usageResult{}, false
 	}

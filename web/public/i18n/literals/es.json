@@ -1555,5 +1555,7 @@
   "Device token": "Token del dispositivo",
   "Enter device token": "Ingresá el token del dispositivo",
   "Enter the device token from the dashboard pairing page.": "Ingresá el token de dispositivo que muestra la página de emparejamiento del panel.",
-  "Pair device": "Emparejar dispositivo"
+  "Pair device": "Emparejar dispositivo",
+  "Cursor session cookie (optional)": "Cookie de sesión de Cursor (opcional)",
+  "Pasted from cursor.com under the WorkosCursorSessionToken cookie — it starts with user_, and it is not the crsr_/grok_ API key. It unlocks the real plan allowance in Quota Tracker; leave it blank to keep the cookie already stored.": "Se copia de cursor.com, de la cookie WorkosCursorSessionToken: empieza por user_ y no es la clave API crsr_/grok_. Desbloquea la cuota real del plan en Quota Tracker; dejala vacía para conservar la cookie ya guardada."
 }
