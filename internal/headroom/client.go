@@ -71,8 +71,26 @@ func (c *HeadroomClient) Compress(ctx context.Context, body []byte, model string
 	}
 
 	rawMessages, ok := reqMap["messages"].([]any)
-	if !ok || len(rawMessages) == 0 {
-		return body, false, nil
+	// A body whose conversation /v1/compress cannot read has its tool results
+	// projected into OpenAI tool messages, and the compressed text is written back
+	// into the field it came from.
+	proj := (*projection)(nil)
+	if ok && len(rawMessages) > 0 {
+		// Claude shape: tool results are content blocks, not messages.
+		if isClaudeBody(reqMap) {
+			proj = projectClaudeToolResults(reqMap)
+			if proj == nil {
+				return body, false, nil
+			}
+			rawMessages = proj.messages
+		}
+	} else {
+		// Responses shape: no messages[], the tool outputs are input[] items.
+		proj = projectResponsesInput(reqMap)
+		if proj == nil {
+			return body, false, nil
+		}
+		rawMessages = proj.messages
 	}
 
 	// A body carrying an error result or a tool the compressor was never cleared
@@ -104,7 +122,10 @@ func (c *HeadroomClient) Compress(ctx context.Context, body []byte, model string
 	if timeoutMs <= 0 {
 		timeoutMs = DefaultTimeoutMs
 	}
-	endpoint := c.baseURL + "/v1/compress"
+	// A base URL is an operator setting and may end with a slash; appending
+	// "/v1/compress" to it verbatim produced "//v1/compress", which the proxy
+	// answers 404 — compression then silently never ran.
+	endpoint := strings.TrimRight(c.baseURL, "/") + "/v1/compress"
 
 	reqCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
@@ -195,7 +216,13 @@ func (c *HeadroomClient) Compress(ctx context.Context, body []byte, model string
 		return body, false, nil
 	}
 
-	reqMap["messages"] = compResp.Messages
+	if proj != nil {
+		if !proj.apply(compResp.Messages) {
+			return body, false, nil
+		}
+	} else {
+		reqMap["messages"] = compResp.Messages
+	}
 	newBody, err := json.Marshal(reqMap)
 	if err != nil {
 		return body, false, nil
