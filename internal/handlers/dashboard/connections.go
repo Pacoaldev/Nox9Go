@@ -942,6 +942,62 @@ func (h *DashboardHandler) writeConnectionModels(ctx context.Context, w http.Res
 		return
 	}
 
+	// Cursor publishes its recommended models on the documented Cloud Agents
+	// API. The static registry catalog drifts as Cursor adds models, so the live
+	// list is the only honest answer for this provider.
+	if conn.Provider == "cursor" {
+		token := connData.APIKey
+		if token == "" {
+			token = connData.AccessToken
+		}
+		if token == "" {
+			handlerutil.WriteJSONError(w, http.StatusUnauthorized, "no valid token found")
+			return
+		}
+		status, body, err := validateProbeDo(ctx, http.MethodGet, "https://api.cursor.com/v1/models", map[string]string{
+			"Authorization": "Bearer " + token,
+			"Accept":        "application/json",
+		}, nil)
+		if err != nil {
+			statusCode, _, errMsg := ClassifyUpstreamNetworkError(err)
+			handlerutil.WriteJSONError(w, statusCode, "failed to fetch cursor models: "+errMsg)
+			return
+		}
+		if status != http.StatusOK {
+			handlerutil.WriteJSONError(w, status, fmt.Sprintf("failed to fetch models: %d", status))
+			return
+		}
+		// The Cloud Agents catalogue answers {"items":[{id, displayName, …}]},
+		// not the OpenAI {"data":[…]} shape.
+		var cursorResp struct {
+			Items []struct {
+				ID          string `json:"id"`
+				DisplayName string `json:"displayName"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(body, &cursorResp); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusBadGateway, "invalid JSON from cursor models")
+			return
+		}
+		modelsList := make([]modelItem, 0, len(cursorResp.Items))
+		for _, m := range cursorResp.Items {
+			if strings.TrimSpace(m.ID) == "" {
+				continue
+			}
+			name := m.DisplayName
+			if name == "" {
+				name = m.ID
+			}
+			modelsList = append(modelsList, modelItem{ID: m.ID, Name: name})
+		}
+		sort.Slice(modelsList, func(i, j int) bool { return modelsList[i].ID < modelsList[j].ID })
+		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
+			"provider":     conn.Provider,
+			"connectionId": conn.ID,
+			"models":       modelsList,
+		})
+		return
+	}
 	if conn.Provider == "gemini-cli" {
 		token := connData.AccessToken
 		if token == "" {

@@ -110,3 +110,39 @@ func TestHandleGetConnectionUsage_NoGatewayUsageWhenASourceExists(t *testing.T) 
 		t.Fatalf("a response with quota rows must not carry the gateway summary: %v", out)
 	}
 }
+
+// TestHandleGetConnectionUsage_CursorFallsBackToGatewayUsage pins the decision
+// that Cursor carries no readable plan usage here. Its dashboard RPCs
+// (GetCurrentPeriodUsage, /auth/usage) answer ERROR_NOT_LOGGED_IN for both an
+// API key and an OAuth access token, because they expect a Cursor session
+// token this gateway never obtains. The card therefore shows the traffic the
+// gateway itself routed, which is a fact it owns, instead of a quota it cannot
+// read.
+func TestHandleGetConnectionUsage_CursorFallsBackToGatewayUsage(t *testing.T) {
+	repo := newUsageTestRepo(t)
+	seedUsageConnection(t, repo, "conn-cursor", "cursor")
+	seedUsageRow(t, repo, "conn-cursor", time.Now().UTC().Add(-time.Hour), 300, 120)
+
+	out := usageRequest(t, NewDashboardHandler(repo), "conn-cursor")
+	usage, ok := out["usage"].(map[string]any)
+	if !ok {
+		t.Fatalf("cursor response carries no gateway usage: %v", out)
+	}
+	if usage["requests"] != float64(1) {
+		t.Errorf("requests = %v, want 1", usage["requests"])
+	}
+	if usage["tokens"] != float64(420) {
+		t.Errorf("tokens = %v, want 420", usage["tokens"])
+	}
+	// No invented quota: there is no allowance to report, and a fake row would
+	// claim one exists.
+	if quotas, ok := out["quotas"].(map[string]any); ok && len(quotas) != 0 {
+		t.Errorf("cursor must not report a quota row it cannot read: %v", quotas)
+	}
+	// No rejection message either. The card used to say the key was refused,
+	// which read as "Cursor is broken" on an account whose requests were being
+	// served fine; the gateway summary is the honest content here.
+	if message, _ := out["message"].(string); message != "" {
+		t.Errorf("cursor must not report a rejection message, got %q", message)
+	}
+}

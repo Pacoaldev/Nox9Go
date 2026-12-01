@@ -74,6 +74,10 @@
     isOllamaLocal ? 'http://localhost:11434' : 'http://localhost:8880'
   )
   let isXaiApiKey = $derived(providerId === 'xai' && !isCookie)
+  // Cursor's API-key path is a user API key (`crsr_…`/`grok_…`) the executor
+  // exchanges for a session token, not the IDE access token the OAuth modal
+  // imports. The label and hint send the operator to the key page, not DevTools.
+  let isCursorApiKey = $derived(providerId === 'cursor')
   let isAzure = $derived(providerId === 'azure')
   let isCloudflareAi = $derived(providerId === 'cloudflare-ai')
   // Gate on the catalog flag, not the provider id: keying off `providerId === 'bedrock'`
@@ -105,6 +109,8 @@
             : 'eyJhbGciOi...'
         : isXaiApiKey
           ? 'xai-...'
+          : isCursorApiKey
+            ? 'crsr_... or grok_...'
           : providerId === 'qoder'
             ? 'pt-...'
             : usesAwsCredentialForm
@@ -690,6 +696,11 @@
             {#if isXaiApiKey}
               <p class="text-xs text-text-muted">
                 Use a direct xAI API key from console.x.ai. This is separate from Grok Build OAuth.
+              </p>
+            {/if}
+            {#if isCursorApiKey}
+              <p class="text-xs text-text-muted">
+                Create the key at cursor.com/dashboard/api — it starts with crsr_ or grok_. The gateway sends it to Cursor as a bearer token.
               </p>
             {/if}
             {#if isCookie && providerAuthHint}

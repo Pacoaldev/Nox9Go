@@ -118,6 +118,7 @@ describe('providers & media separation', () => {
       'clinepass',
       'codebuddy-cn',
       'codebuddy-intl',
+      'cursor',
       'kimchi',
       'kimi',
       'nous',
@@ -133,6 +134,20 @@ describe('providers & media separation', () => {
       expect(p.authModes?.includes('oauth')).toBe(true)
       expect(p.authModes?.includes('apikey')).toBe(true)
     }
+  })
+
+  // The cursor connection accepts two credentials: an OAuth/IDE session token
+  // (the OAuth modal with manual import) and a user API key the executor
+  // exchanges for a session token. Declaring both modes is what renders the
+  // second button; without it the API-key path is unreachable from the UI.
+  it('offers cursor a user API key beside its OAuth login', () => {
+    const cursor = PROVIDER_CATALOG.find((p) => p.id === 'cursor')
+    expect(cursor).toBeDefined()
+    if (!cursor) throw new Error('missing cursor')
+    expect(cursor.category).toBe('oauth')
+    expect(cursor.authModes?.includes('oauth')).toBe(true)
+    expect(cursor.authModes?.includes('apikey')).toBe(true)
+    expect(cursor.notice?.apiKeyUrl).toBe('https://cursor.com/dashboard/api')
   })
 
   it('matches upstream oauth category for trae and windsurf', () => {

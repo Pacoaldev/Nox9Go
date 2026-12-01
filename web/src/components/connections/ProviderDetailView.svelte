@@ -2622,6 +2622,11 @@
     'onomeo',
     'fluence',
     'opencode-go',
+    // Cursor publishes its recommended models on the documented Cloud Agents
+    // API (GET /v1/models), and the static registry rows drift as Cursor adds
+    // models. Without this entry the panel offers Sync Models with nothing to
+    // sync against.
+    'cursor',
   ])
 
   // canListLiveModels mirrors the backend's list of providers with a live

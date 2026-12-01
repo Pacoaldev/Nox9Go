@@ -298,6 +298,8 @@
   "Connect Kiro": "Conectar a Kiro",
   "Connected": "Conectado",
   "Connecting to NOX9GO Localhost Gateway (:20130)...": "Conectando al gateway localhost de NOX9GO (:20130)...",
+  "crsr_... or grok_...": "crsr_... o grok_...",
+  "Create the key at cursor.com/dashboard/api — it starts with crsr_ or grok_. The gateway sends it to Cursor as a bearer token.": "Crea la clave en cursor.com/dashboard/api: empieza por crsr_ o grok_. El gateway la envía a Cursor como token bearer.",
   "Connection": "Conexión",
   "Connection Fallback Strategy": "Estrategia de fallback de conexión",
   "Connections": "Conexiones",

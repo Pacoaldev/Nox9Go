@@ -307,8 +307,13 @@ export const PROVIDER_CATALOG: ProviderCatalogItem[] = [
     "color": "#00D4AA",
     "icon": "edit_note",
     "website": "https://cursor.com",
-    "notice": {"signupUrl":"https://cursor.com"},
+    "notice": {"signupUrl":"https://cursor.com","apiKeyUrl":"https://cursor.com/dashboard/api"},
     "noAuth": false,
+    // Cursor takes two credentials: the OAuth/IDE session token the Cursor modal
+    // imports by hand, and a user API key (crsr_…/grok_…) sent by the executor as
+    // a bearer token. Both are declared so the dashboard renders both buttons;
+    // without the apikey mode the key had no way in from the UI.
+    "authModes": ["oauth", "apikey"],
     "serviceKinds": [
       "llm"
     ]
