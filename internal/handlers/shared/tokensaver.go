@@ -46,6 +46,9 @@ type TokenSaverConfig struct {
 	headroomEnabled   bool
 	headroomURL       string
 	headroomTimeoutMs int
+	// headroomCompressUserMessages widens the proxy to the user's own text. Off
+	// by default: the projection paths only ever send tool output.
+	headroomCompressUserMessages bool
 }
 
 // NewTokenSaverConfig creates config with initial values.
@@ -84,12 +87,13 @@ func NewTokenSaverConfig(rtk, caveman, ponytail bool) *TokenSaverConfig {
 		// Off by default. The URL is a default the panel fills in, not a
 		// decision, so it starts "not configured" and stays that way until an
 		// operator turns headroomEnabled on.
-		headroomEnabled:         false,
-		headroomURL:             "",
-		headroomTimeoutMs:       0,
-		semanticCacheEnabled:    false,
-		semanticCacheTTL:        1440,
-		semanticCacheMaxEntries: 1000,
+		headroomEnabled:              false,
+		headroomURL:                  "",
+		headroomTimeoutMs:            0,
+		headroomCompressUserMessages: false,
+		semanticCacheEnabled:         false,
+		semanticCacheTTL:             1440,
+		semanticCacheMaxEntries:      1000,
 	}
 }
 
@@ -404,6 +408,7 @@ func (c *TokenSaverConfig) UpdateFromSettings(s *db.SettingsData) {
 	if s.HeadroomTimeoutMs > 0 {
 		c.headroomTimeoutMs = s.HeadroomTimeoutMs
 	}
+	c.headroomCompressUserMessages = s.HeadroomCompressUserMessages
 }
 
 // HeadroomEnabled reports whether in-flight compression is switched on.
@@ -419,6 +424,14 @@ func (c *TokenSaverConfig) HeadroomEndpoint() (string, int) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.headroomURL, c.headroomTimeoutMs
+}
+
+// HeadroomCompressUserMessages reports whether the proxy may also rewrite the
+// user's own text.
+func (c *TokenSaverConfig) HeadroomCompressUserMessages() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.headroomCompressUserMessages
 }
 
 // SetAll sets all flags atomically.

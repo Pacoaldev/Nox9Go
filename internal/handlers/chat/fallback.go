@@ -1357,7 +1357,11 @@ func (h *ChatHandler) applyTokenSavers(ctx context.Context, body []byte, claudeN
 	// not caching is one struct allocation.
 	if h.TokenSaver.HeadroomEnabled() {
 		if url, timeoutMs := h.TokenSaver.HeadroomEndpoint(); url != "" {
-			client := headroom.NewClient(url, "", nil)
+			var opts []headroom.Option
+			if h.TokenSaver.HeadroomCompressUserMessages() {
+				opts = append(opts, headroom.WithCompressUserMessages(true))
+			}
+			client := headroom.NewClient(url, "", nil, opts...)
 			if next, did, err := client.Compress(ctx, out, "", timeoutMs); err == nil && did {
 				out = next
 			}

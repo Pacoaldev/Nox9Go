@@ -75,27 +75,30 @@ type SettingsData struct {
 	// in, so "a URL exists" cannot stand in for "the operator turned this on".
 	// Off by default: an unconfigured proxy must not be a slow path on every
 	// request.
-	HeadroomEnabled            bool                            `json:"headroomEnabled"`
-	HeadroomCodeAware          bool                            `json:"headroomCodeAware"`
-	HeadroomKompress           bool                            `json:"headroomKompress"`
-	HeadroomTimeoutMs          int                             `json:"headroomTimeoutMs"`
-	SemanticCacheEnabled       bool                            `json:"semanticCacheEnabled"`
-	SemanticCacheTTL           int                             `json:"semanticCacheTTL,omitempty"`
-	SemanticCacheMaxEntries    int                             `json:"semanticCacheMaxEntries,omitempty"`
-	AutoUpdate                 bool                            `json:"autoUpdate"`
-	FallbackStrategy           string                          `json:"fallbackStrategy,omitempty"`
-	StickyRoundRobinLimit      int                             `json:"stickyRoundRobinLimit,omitempty"`
-	ForceFallback              bool                            `json:"forceFallback,omitempty"`
-	ComboStrategy              string                          `json:"comboStrategy,omitempty"`
-	ComboStickyRoundRobinLimit int                             `json:"comboStickyRoundRobinLimit,omitempty"`
-	ComboStrategies            map[string]ComboStrategy        `json:"comboStrategies,omitempty"`
-	ProviderStrategies         map[string]ProviderStrategy     `json:"providerStrategies,omitempty"`
-	CapacityAdapter            map[string]CapacityAdapterEntry `json:"capacityAdapter,omitempty"`
-	ProviderOverrides          map[string]ProviderOverrides    `json:"providerOverrides,omitempty"`
-	EnableObservability        bool                            `json:"enableObservability"`
-	ObservabilityMode          string                          `json:"observabilityMode,omitempty"`
-	RetentionDays              int                             `json:"retentionDays,omitempty"`
-	MaxRequestRecords          int                             `json:"maxRequestRecords,omitempty"`
+	HeadroomEnabled bool `json:"headroomEnabled"`
+	// HeadroomCompressUserMessages lets the proxy rewrite the user's own text. Off
+	// by default: only the tool output the gateway projects is compressed.
+	HeadroomCompressUserMessages bool                            `json:"headroomCompressUserMessages"`
+	HeadroomCodeAware            bool                            `json:"headroomCodeAware"`
+	HeadroomKompress             bool                            `json:"headroomKompress"`
+	HeadroomTimeoutMs            int                             `json:"headroomTimeoutMs"`
+	SemanticCacheEnabled         bool                            `json:"semanticCacheEnabled"`
+	SemanticCacheTTL             int                             `json:"semanticCacheTTL,omitempty"`
+	SemanticCacheMaxEntries      int                             `json:"semanticCacheMaxEntries,omitempty"`
+	AutoUpdate                   bool                            `json:"autoUpdate"`
+	FallbackStrategy             string                          `json:"fallbackStrategy,omitempty"`
+	StickyRoundRobinLimit        int                             `json:"stickyRoundRobinLimit,omitempty"`
+	ForceFallback                bool                            `json:"forceFallback,omitempty"`
+	ComboStrategy                string                          `json:"comboStrategy,omitempty"`
+	ComboStickyRoundRobinLimit   int                             `json:"comboStickyRoundRobinLimit,omitempty"`
+	ComboStrategies              map[string]ComboStrategy        `json:"comboStrategies,omitempty"`
+	ProviderStrategies           map[string]ProviderStrategy     `json:"providerStrategies,omitempty"`
+	CapacityAdapter              map[string]CapacityAdapterEntry `json:"capacityAdapter,omitempty"`
+	ProviderOverrides            map[string]ProviderOverrides    `json:"providerOverrides,omitempty"`
+	EnableObservability          bool                            `json:"enableObservability"`
+	ObservabilityMode            string                          `json:"observabilityMode,omitempty"`
+	RetentionDays                int                             `json:"retentionDays,omitempty"`
+	MaxRequestRecords            int                             `json:"maxRequestRecords,omitempty"`
 	// UsageHistoryRetentionDays bounds how far back the usage ledger is kept.
 	// It is a separate knob from RetentionDays on purpose: that one governs
 	// requestDetails, which is diagnostics nothing bills from, while this one
@@ -255,6 +258,9 @@ func (r *Repo) GetSettings() (*SettingsData, error) {
 	}
 	if v, ok := raw["headroomEnabled"].(bool); ok {
 		s.HeadroomEnabled = v
+	}
+	if v, ok := raw["headroomCompressUserMessages"].(bool); ok {
+		s.HeadroomCompressUserMessages = v
 	}
 	if v, ok := raw["headroomCodeAware"].(bool); ok {
 		s.HeadroomCodeAware = v

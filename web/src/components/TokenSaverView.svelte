@@ -60,6 +60,7 @@
   let headroomEnabled = $state(false)
   let headroomUrl = $state('http://localhost:8787')
   let headroomTimeoutMs = $state(3000)
+  let headroomCompressUserMessages = $state(false)
   let headroomStatus = $state<{
     installed: boolean
     running: boolean
@@ -245,6 +246,9 @@
       if (typeof settings.headroomUrl === 'string' && settings.headroomUrl) headroomUrl = settings.headroomUrl
       if (typeof settings.headroomTimeoutMs === 'number' && settings.headroomTimeoutMs > 0) {
         headroomTimeoutMs = settings.headroomTimeoutMs
+      }
+      if (typeof settings.headroomCompressUserMessages === 'boolean') {
+        headroomCompressUserMessages = settings.headroomCompressUserMessages
       }
       if (typeof settings.headroomCodeAware === 'boolean') codeAware = settings.headroomCodeAware
       if (typeof settings.headroomKompress === 'boolean') kompress = settings.headroomKompress
@@ -764,6 +768,8 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
         headroomEnabled = !!data.headroomEnabled
         headroomUrl = data.headroomUrl || 'http://localhost:8787'
         if (typeof data.headroomTimeoutMs === 'number') headroomTimeoutMs = data.headroomTimeoutMs
+        if (typeof data.headroomCompressUserMessages === 'boolean')
+          headroomCompressUserMessages = data.headroomCompressUserMessages
         codeAware = data.headroomCodeAware === true
         kompress = data.headroomKompress !== false
 
@@ -1343,6 +1349,21 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
 
     {#if headroomStatus.installed && headroomExpanded}
       <div class="mb-3 ml-1 pl-3 pb-4 border-l-2 border-border">
+        <div class="flex items-start justify-between gap-3 mb-3">
+          <div class="min-w-0">
+            <div class="text-sm text-text-main">Compress my messages too</div>
+            <div class="text-xs text-text-muted">
+              Let Headroom rewrite your own text, not just tool output. Off by default.
+            </div>
+          </div>
+          <Toggle
+            checked={headroomCompressUserMessages}
+            onChange={() => {
+              headroomCompressUserMessages = !headroomCompressUserMessages
+              patchSetting({ headroomCompressUserMessages })
+            }}
+          />
+        </div>
         <div class="flex items-center gap-2 flex-wrap">
           <span class="text-xs text-text-muted">
             Compression extras{headroomExtras.version ? ` · v${headroomExtras.version}` : ''}:

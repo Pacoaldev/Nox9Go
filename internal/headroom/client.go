@@ -23,14 +23,25 @@ const DefaultTimeoutMs = 3000
 
 // HeadroomClient handles in-flight request compression via the Headroom proxy.
 type HeadroomClient struct {
-	baseURL    string
-	apiKey     string
-	httpClient *http.Client
+	baseURL              string
+	apiKey               string
+	httpClient           *http.Client
+	compressUserMessages bool
+}
+
+// Option configures a HeadroomClient. It is variadic on NewClient so the flag
+// could be added without editing the 39 existing Compress call sites.
+type Option func(*HeadroomClient)
+
+// WithCompressUserMessages lets the proxy rewrite the user's own text as well as
+// tool output. Off by default: the projection paths send only tool output.
+func WithCompressUserMessages(enabled bool) Option {
+	return func(c *HeadroomClient) { c.compressUserMessages = enabled }
 }
 
 // NewClient creates a new HeadroomClient. If baseURL is empty, DefaultURL is used.
 // If httpClient is nil, a client configured with proxy.NewSafeTransport is used.
-func NewClient(baseURL string, apiKey string, httpClient *http.Client) *HeadroomClient {
+func NewClient(baseURL string, apiKey string, httpClient *http.Client, opts ...Option) *HeadroomClient {
 	if strings.TrimSpace(baseURL) == "" {
 		baseURL = DefaultURL
 	}
@@ -39,16 +50,22 @@ func NewClient(baseURL string, apiKey string, httpClient *http.Client) *Headroom
 			Transport: proxy.NewSafeTransport(),
 		}
 	}
-	return &HeadroomClient{
+	client := &HeadroomClient{
 		baseURL:    strings.TrimRight(baseURL, "/"),
 		apiKey:     strings.TrimSpace(apiKey),
 		httpClient: httpClient,
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(client)
+		}
+	}
+	return client
 }
 
 // NewHeadroomClient is an alias for NewClient.
-func NewHeadroomClient(baseURL string, apiKey string, httpClient *http.Client) *HeadroomClient {
-	return NewClient(baseURL, apiKey, httpClient)
+func NewHeadroomClient(baseURL string, apiKey string, httpClient *http.Client, opts ...Option) *HeadroomClient {
+	return NewClient(baseURL, apiKey, httpClient, opts...)
 }
 
 // Compress sends messages to Headroom's /v1/compress endpoint to perform in-flight compression.
@@ -106,12 +123,16 @@ func (c *HeadroomClient) Compress(ctx context.Context, body []byte, model string
 		}
 	}
 
+	config := map[string]any{"mode": "lossy_inline"}
+	if c.compressUserMessages {
+		// Additive: mode stays required by headroom_discovery.md; the flag only
+		// widens what the proxy is allowed to rewrite.
+		config["compress_user_messages"] = true
+	}
 	compressReq := map[string]any{
 		"messages": rawMessages,
 		"model":    model,
-		"config": map[string]any{
-			"mode": "lossy_inline",
-		},
+		"config":   config,
 	}
 
 	payloadBytes, err := json.Marshal(compressReq)

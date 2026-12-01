@@ -303,6 +303,7 @@ export interface Settings {
   adhdEnabled?: boolean
   adhdLevel?: string
   headroomEnabled?: boolean
+  headroomCompressUserMessages?: boolean
   headroomUrl?: string
   headroomTimeoutMs?: number
   headroomKompress?: boolean

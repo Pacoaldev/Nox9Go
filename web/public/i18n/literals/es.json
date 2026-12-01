@@ -618,6 +618,8 @@
   "hard cutoff": "corte duro",
   "Hard cutoff — refuse requests once the budget is exhausted": "Corte estricto: rechazar solicitudes una vez agotado el presupuesto",
   "Header name": "Nombre del encabezado",
+  "Compress my messages too": "Comprimir también mis mensajes",
+  "Let Headroom rewrite your own text, not just tool output. Off by default.": "Permite que Headroom reescriba tu propio texto, no solo la salida de herramientas. Desactivado por defecto.",
   "Headroom": "Headroom",
   "Headroom proxy is reachable. You can enable the token saver.": "El proxy de Headroom es accesible. Puedes activar el ahorro de tokens.",
   "Health": "Salud",
