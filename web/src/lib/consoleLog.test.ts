@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  collectErrorGroups,
   collectTags,
   compileSearch,
   countByLevel,
@@ -276,6 +277,88 @@ describe('toPlainText', () => {
 describe('stripAnsi', () => {
   it('leaves plain text untouched', () => {
     expect(stripAnsi('INF [usage] logged')).toBe('INF [usage] logged')
+  })
+})
+
+const errEntry = (line: string, seq: number, receivedAt?: number) =>
+  entry({ level: 'error', line }, seq, receivedAt)
+
+describe('collectErrorGroups', () => {
+  it('yields nothing when no buffered line is an error', () => {
+    const rows = [
+      entry({ line: 'INF [usage] logged' }, 0),
+      entry({ line: 'WRN [combo] skip' }, 1),
+      entry({ line: 'plain panic-ish text' }, 2),
+    ]
+    expect(collectErrorGroups(rows)).toEqual([])
+  })
+
+  it('groups repeated identical errors into one card with first and last times', () => {
+    const rows = [
+      errEntry('ERR [db] no such key 170', 0, Date.parse('2026-10-03T07:00:01Z')),
+      errEntry('ERR [db] no such key 170', 1, Date.parse('2026-10-03T07:00:03Z')),
+      errEntry('ERR [db] no such key 170', 2, Date.parse('2026-10-03T07:00:02Z')),
+    ]
+    const groups = collectErrorGroups(rows)
+    expect(groups).toHaveLength(1)
+    expect(groups[0].count).toBe(3)
+    expect(groups[0].firstTime).toBe('2026-10-03T07:00:01.000Z')
+    expect(groups[0].lastTime).toBe('2026-10-03T07:00:03.000Z')
+    expect(groups[0].tag).toBe('db')
+    expect(groups[0].message).toBe('no such key 170')
+  })
+
+  it('makes one card per distinct message and lists the most recent first', () => {
+    const rows = [
+      errEntry('ERR [db] no such key 170', 0, Date.parse('2026-10-03T07:00:01Z')),
+      errEntry('ERR [proxy] upstream 500 connection refused provider=deepseek', 1, Date.parse('2026-10-03T07:00:02Z')),
+    ]
+    const groups = collectErrorGroups(rows)
+    expect(groups.map((g) => g.message)).toEqual([
+      'upstream 500 connection refused provider=deepseek',
+      'no such key 170',
+    ])
+  })
+
+  it('extracts the fields an operator needs to locate the error', () => {
+    const rows = [
+      errEntry(
+        'ERR [proxy] upstream failed provider=opencode-go model=deepseek-v4.1-flash status=500 req_id=req_ab12cd',
+        0,
+        Date.parse('2026-10-03T07:00:01Z')
+      ),
+    ]
+    const [group] = collectErrorGroups(rows)
+    expect(group.provider).toBe('opencode-go')
+    expect(group.model).toBe('deepseek-v4.1-flash')
+    expect(group.status).toBe('500')
+    expect(group.reqId).toBe('req_ab12cd')
+    expect(group.sample).toContain('upstream failed')
+  })
+
+  it('leaves absent fields empty instead of guessing from words in the message', () => {
+    const rows = [errEntry('ERR [db] no such key 170', 0)]
+    const [group] = collectErrorGroups(rows)
+    expect(group.provider).toBe('')
+    expect(group.model).toBe('')
+    expect(group.status).toBe('')
+    expect(group.reqId).toBeNull()
+  })
+
+  it('reads provider and model out of a JSON error line too', () => {
+    const rows = [
+      errEntry(
+        '{"time":"2026-10-03T07:00:01Z","level":"error","msg":"upstream boom","provider":"deepseek","model":"d-v3","status":502,"req_id":"req_ff00"}',
+        0,
+        Date.parse('2026-10-03T07:00:01Z')
+      ),
+    ]
+    // The JSON body is the line here; the fields live in the raw JSON text.
+    const [group] = collectErrorGroups(rows)
+    expect(group.provider).toBe('deepseek')
+    expect(group.model).toBe('d-v3')
+    expect(group.status).toBe('502')
+    expect(group.reqId).toBe('req_ff00')
   })
 })
 

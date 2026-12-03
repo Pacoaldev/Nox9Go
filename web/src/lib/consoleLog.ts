@@ -252,6 +252,125 @@ export function extractReqId(line: string): string | null {
   return REQ_ID_RE.exec(line)?.[1] ?? null
 }
 
+// Operator fields worth surfacing on an error card: `provider=deepseek` in the
+// text logging format and `"provider":"deepseek"` in JSON. A field the line
+// never carries stays empty — inventing one from message wording would
+// misattribute the failure.
+const FLAT_RE = {
+  provider: /\bprovider=([^\s"']+)/,
+  model: /\bmodel=([^\s"']+)/,
+  status: /\bstatus=(\d+)/,
+} as const
+const JSON_RE = {
+  provider: /"provider":"([^"]+)"/,
+  model: /"model":"([^"]+)"/,
+  status: /"status":(\d+)/,
+} as const
+
+/**
+ * Reads provider/model/status out of either logging format. Empty string when
+ * the line carries none, so the card can hide it instead of showing "-".
+ */
+export function extractErrorField(line: string, field: 'provider' | 'model' | 'status'): string {
+  const flat = FLAT_RE[field].exec(line)?.[1]
+  if (flat !== undefined) return flat
+  const asJson = JSON_RE[field].exec(line)?.[1]
+  return asJson !== undefined ? asJson : ''
+}
+
+export interface ErrorGroup {
+  /** Subsystem tag `[db]`, or '' when the line has none. */
+  tag: string
+  /** Message body the operator can search verbatim (after the tag). */
+  message: string
+  count: number
+  /** ISO timestamps of the oldest and newest occurrence. */
+  firstTime: string
+  lastTime: string
+  /** '' when the line carries none. */
+  provider: string
+  model: string
+  status: string
+  /** Request id when one is stamped on any occurrence, else null. */
+  reqId: string | null
+  /** The full raw line of the newest occurrence, for the card's sample. */
+  sample: string
+}
+
+interface ErrorAcc {
+  tag: string
+  message: string
+  count: number
+  firstTime: string
+  lastTime: string
+  sample: string
+  fields: Pick<ErrorGroup, 'provider' | 'model' | 'status' | 'reqId'>
+}
+
+function errorFields(line: string, reqId: string | null) {
+  return {
+    provider: extractErrorField(line, 'provider'),
+    model: extractErrorField(line, 'model'),
+    status: extractErrorField(line, 'status'),
+    reqId,
+  }
+}
+
+/**
+ * Cards the subpanel shows: one per distinct error message in the buffer,
+ * most recent first. Grouping key is tag+message, so the same failure seen
+ * ten times collapses into one card with its occurrence count.
+ */
+export function collectErrorGroups(entries: ConsoleEntry[]): ErrorGroup[] {
+  const byKey = new Map<string, ErrorAcc>()
+  for (const entry of entries) {
+    if (entry.level !== 'error') continue
+    const parsed = splitTag(entry.line)
+    const key = `${parsed?.tag ?? ''}|${parsed?.message ?? entry.line}`
+    const existing = byKey.get(key)
+    if (!existing) {
+      byKey.set(key, {
+        tag: parsed?.tag ?? '',
+        message: parsed?.message ?? entry.line,
+        count: 1,
+        firstTime: entry.time,
+        lastTime: entry.time,
+        sample: entry.line,
+        fields: errorFields(entry.line, extractReqId(entry.line)),
+      })
+      continue
+    }
+    existing.count++
+    // Arrival order in the buffer is not guaranteed to be time-sorted, so the
+    // oldest/newest occurrence is picked by parsed time, not by position.
+    const thisMs = Date.parse(entry.time)
+    if (Number.isNaN(thisMs)) continue
+    const firstMs = Date.parse(existing.firstTime)
+    const lastMs = Date.parse(existing.lastTime)
+    if (Number.isNaN(firstMs) || thisMs < firstMs) existing.firstTime = entry.time
+    if (Number.isNaN(lastMs) || thisMs >= lastMs) {
+      existing.lastTime = entry.time
+      existing.sample = entry.line
+      existing.fields = errorFields(entry.line, extractReqId(entry.line) ?? existing.fields.reqId)
+    }
+  }
+  return [...byKey.values()].map<ErrorGroup>((acc) => ({
+    tag: acc.tag,
+    message: acc.message,
+    count: acc.count,
+    firstTime: acc.firstTime,
+    lastTime: acc.lastTime,
+    sample: acc.sample,
+    ...acc.fields,
+  }))
+    .sort(
+      (a, b) =>
+        Date.parse(b.lastTime) - Date.parse(a.lastTime) ||
+        b.count - a.count ||
+        a.message.localeCompare(b.message)
+    )
+}
+
 /** Reads a [tag] out of a rendered line, or '' when it has none. */
 export function entryTag(line: string): string {
   return splitTag(line)?.tag ?? ''

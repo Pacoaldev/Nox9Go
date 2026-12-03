@@ -7,6 +7,8 @@
   import { ArrowDown, Copy, Download, DownloadCloud, Regex, Search, X } from 'lucide-svelte'
   import Button from '../lib/ui/Button.svelte'
   import { notifications } from '../lib/notifications'
+  import ConsoleErrorsPanel from './ConsoleErrorsPanel.svelte'
+  import { readConsoleWrapPref, writeConsoleWrapPref } from '../lib/consoleLogPrefs'
   import {
     collectTags,
     compileSearch,
@@ -73,7 +75,9 @@
   let query = $state('')
   let caseSensitive = $state(false)
   let useRegex = $state(false)
-  let wrap = $state(false)
+  // The operator defaults to wrapped lines and the choice persists across
+  // sessions (lib/consoleLogPrefs.ts); a deep link still overrides it below.
+  let wrap = $state(readConsoleWrapPref())
   let following = $state(true)
   let timeMode = $state<TimeMode>('clock')
   let contextOn = $state(false)
@@ -139,6 +143,10 @@
     useRegex = false
     caseSensitive = false
     query = id
+  }
+
+  function locateError(text: string) {
+    pivotRequestId(text)
   }
 
   function clearFilters() {
@@ -216,7 +224,10 @@
     caseSensitive = params.get('case') === '1'
     useRegex = params.get('re') === '1'
     activeTag = params.get('tag') ?? ''
-    wrap = params.get('wrap') === '1'
+    // Only an explicit wrap value overrides the stored default; a deep link
+    // that merely happens to carry ?q must not reset the operator's pref.
+    const wrapParam = params.get('wrap')
+    if (wrapParam === '0' || wrapParam === '1') wrap = wrapParam === '1'
     contextOn = params.get('ctx') === '1'
     const time = params.get('time')
     if (time === 'clock' || time === 'relative' || time === 'off') timeMode = time
@@ -236,7 +247,9 @@
     if (useRegex) params.set('re', '1')
     if (activeTag) params.set('tag', activeTag)
     if (timeMode !== 'clock') params.set('time', timeMode)
-    if (wrap) params.set('wrap', '1')
+    // Absence reads as the wrap default (on), so only turning it off needs
+    // a parameter to keep a shared link faithful.
+    if (!wrap) params.set('wrap', '0')
     if (contextOn) params.set('ctx', '1')
     if (mutedLevels.size > 0) params.set('mute', [...mutedLevels].join(','))
 
@@ -361,8 +374,11 @@
       <button
         type="button"
         aria-pressed={wrap}
-        title={wrap ? 'Disable line wrap' : 'Wrap long lines'}
-        onclick={() => (wrap = !wrap)}
+        title={wrap ? 'Disable line wrap' : 'Wrap long lines — kept on between sessions'}
+        onclick={() => {
+          wrap = !wrap
+          writeConsoleWrapPref(wrap)
+        }}
         class="h-7 cursor-pointer rounded-[8px] border border-border px-2.5 text-xs text-text-main transition-colors duration-150 hover:bg-surface-2 {wrap
           ? 'border-brand-500/40 bg-brand-500/10 text-brand-600 dark:text-brand-400'
           : ''}"
@@ -421,6 +437,8 @@
       </div>
     </div>
   </div>
+
+  <ConsoleErrorsPanel entries={entries} onLocate={locateError} />
 
   <div
     bind:this={viewport}
