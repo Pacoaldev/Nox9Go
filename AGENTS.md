@@ -181,7 +181,7 @@ For authenticated dashboard endpoints, send the CLI token header `x-9r-cli-token
 
 ### 5.4 Changelog & version
 
-- This is a **public** repository. Edit [`CHANGELOG.md`](CHANGELOG.md) directly under the topmost version heading. Do **not** reintroduce a `.changes/` fragment workflow, `make changelog-merge`, or `scripts/bump-version.sh` — those were upstream's multi-contributor release machinery and were removed.
+- This is a **public** repository. Edit [`CHANGELOG.md`](CHANGELOG.md) directly under the topmost version heading. New entries in an unreleased section use the **symptom-first structured-bullets format**: an opener `- **<symptom-first title>.** (`<primary files>`)` followed by the indented bullets `**Symptom**`, `**Root cause**`, `**Change**` (one or two) and, for a parity port, `**Upstream**` — roughly ten preview lines per entry, never one dense paragraph, and no test/coverage transcripts (continuous CI is the proof). Do **not** reintroduce a `.changes/` fragment workflow, `make changelog-merge`, or `scripts/bump-version.sh` — those were upstream's multi-contributor release machinery and were removed.
 - Bump `VERSION` and regenerate `version.json` (see the release checklist below) when cutting a new release.
 - `GET /api/changelog` serves that file.
 
