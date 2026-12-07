@@ -1,19 +1,19 @@
 {
-  "latestVersion": "1.1.9",
-  "downloadUrl": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.9/nox9go-windows-amd64.exe",
+  "latestVersion": "1.2.0",
+  "downloadUrl": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.0/nox9go-windows-amd64.exe",
   "downloadUrls": {
-    "windows_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.9/nox9go-windows-amd64.exe",
-    "linux_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.9/nox9go-linux-amd64",
-    "linux_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.9/nox9go-linux-arm64",
-    "darwin_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.9/nox9go-darwin-amd64",
-    "darwin_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.1.9/nox9go-darwin-arm64"
+    "windows_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.0/nox9go-windows-amd64.exe",
+    "linux_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.0/nox9go-linux-amd64",
+    "linux_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.0/nox9go-linux-arm64",
+    "darwin_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.0/nox9go-darwin-amd64",
+    "darwin_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.0/nox9go-darwin-arm64"
   },
   "sha256": {
-    "windows_amd64": "733933dd59153447379aecde386346e9abae9dab97ec78d3b1ef4c1467b11282",
-    "linux_amd64": "07d71f33ca4e2c5d0586bbfeea205d6b065eeebcbd408a50b0e03d7353afe609",
-    "linux_arm64": "315c5fad694cd760b959976596145c75384a891ec9d1f1c7f72a45fdab167602",
-    "darwin_amd64": "1b653f2ce26e463856181451bda2b611384c13362a9f41de50abc6093afd2e82",
-    "darwin_arm64": "e951344b877d43167d8c06e57cb94f3ee2e1ab29d4f1e0c4079146665f26fe4d"
+    "windows_amd64": "5ebb0228caa75474d247c2fb724de3a075c3eb0481fa3abea2077d8792344077",
+    "linux_amd64": "536b3cb8f1c483e8e0b4c3fd7b4988bcec2f5a38ab012b2dc5ad1fe438c28b65",
+    "linux_arm64": "1750cd44a7cc7911e66102a09b9d43ac7e7bb5ded5dd4ffa33da78011a7bb8ac",
+    "darwin_amd64": "e8f70a46b7db523899b1157321d255eb7539781dd2bc62a6175d81e0c1f34012",
+    "darwin_arm64": "8aa848d54723a39fc56868c2cae198abf6cb5781646cfe63c1194759e0c22759"
   },
-  "releaseNotes": "NOX9GO v1.1.9 - a Phone panel with a read-only device token and a paired-credential login; gateway readings, alert toasts and two extra widgets on a PhoneBox panel; blocked client IPs enforced once on the router; Brave search answers instead of returning 422; a connection the operator switched off no longer counts as a problem; the API Keys card reports a refused read instead of an empty list."
+  "releaseNotes": "Dashboard: Console Log Wrap persists and a new Errors subpanel turns error lines into locatable cards; a paired phone stays read-only. Cursor: answers through its documented Cloud Agents REST API, lists its real model catalogue, accepts an API key from the dashboard, and Quota Tracker reads the real plan allowance. Wire compatibility: Zed always emits tool_result is_error on the Claude passthrough, NVIDIA NIM folds the assistant reasoning alias into reasoning_content, Gemini tool schemas carry a type predicate on every nested node, combos advance past an insufficient-credit 400, and passthrough SSE streams emit a single [DONE] sentinel."
 }

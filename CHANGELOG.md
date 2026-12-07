@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.2.0] - Unreleased
+## [1.2.0] - 2026-12-07
 
 ### Features
 - **The Console Log turns detected errors into locatable cards, and Wrap stays on between sessions.** (`web/src/lib/consoleLog.ts`, `consoleLogPrefs.ts`, `ConsoleErrorsPanel.svelte`)
