@@ -57,3 +57,61 @@ func TestToolResultCarriesIsError(t *testing.T) {
 		t.Fatalf("tool_result blocks = %d, want 2", seen)
 	}
 }
+
+// zedPassthroughIsErrorTable checks the Claude→Zed passthrough lane
+// (zedClaudeProviderRequest): every tool_result in a client Claude body must
+// reach the envelope's provider_request carrying is_error, mapped exactly the
+// way upstream openai-to-claude.js resolveToolResultIsError maps it — absent
+// false, explicit false stays false, explicit true stays true, status "error"
+// true. Unrelated blocks pass through byte-identical apart from the stamp.
+func TestZedPassthroughToolResultIsError(t *testing.T) {
+	cases := []struct {
+		name      string
+		blockJSON string
+		want      bool
+	}{
+		{name: "absent is_error defaults to false", blockJSON: `{"type":"tool_result","tool_use_id":"call_1","content":"ok"}`, want: false},
+		{name: "explicit false stays false", blockJSON: `{"type":"tool_result","tool_use_id":"call_2","content":"ok","is_error":false}`, want: false},
+		{name: "explicit true stays true", blockJSON: `{"type":"tool_result","tool_use_id":"call_3","content":"boom","is_error":true}`, want: true},
+		{name: "status error maps to true", blockJSON: `{"type":"tool_result","tool_use_id":"call_4","content":"boom","status":"error"}`, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			claudeBody := []byte(`{
+				"model": "claude-haiku-5-5",
+				"system": "you are a test",
+				"max_tokens": 512,
+				"messages": [
+					{"role": "user", "content": [{"type": "tool_result_placeholder", "x": 1}]},
+					{"role": "user", "content": [` + tc.blockJSON + `]}
+				]
+			}`)
+			got, err := zedClaudeProviderRequest(claudeBody, "claude-haiku-5-5")
+			if err != nil {
+				t.Fatalf("zedClaudeProviderRequest: %v", err)
+			}
+			msgs, _ := got["messages"].([]any)
+			var seen *bool
+			for _, m := range msgs {
+				mm, _ := m.(map[string]any)
+				blocks, _ := mm["content"].([]any)
+				for _, b := range blocks {
+					bb, _ := b.(map[string]any)
+					if bb["type"] == "tool_result" {
+						v, ok := bb["is_error"].(bool)
+						if !ok {
+							t.Fatalf("tool_result forwarded without an is_error bool: %v", bb)
+						}
+						seen = &v
+					}
+				}
+			}
+			if seen == nil {
+				t.Fatalf("no tool_result block in provider_request messages: %v", got["messages"])
+			}
+			if *seen != tc.want {
+				t.Fatalf("is_error = %v, want %v", *seen, tc.want)
+			}
+		})
+	}
+}

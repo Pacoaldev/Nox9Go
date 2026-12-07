@@ -236,10 +236,30 @@ func zedNormalizeClaudeContent(msg map[string]any) {
 				blocks = append(blocks, map[string]any{"type": "text", "text": text})
 				continue
 			}
+			zedNormalizeToolResultIsError(block)
 			blocks = append(blocks, block)
 		}
 		msg["content"] = blocks
 	}
+}
+
+// zedNormalizeToolResultIsError stamps `is_error` on a tool_result block the
+// client supplied in a Claude-protocol body. Zed re-serializes the envelope's
+// provider_request through a strict Rust struct and answers "missing field
+// `is_error`" to a body Anthropic itself accepts, so the field must always be
+// present before send. The mapping is upstream's openai-to-claude.js
+// resolveToolResultIsError (executor.ResolveToolResultIsError): a
+// caller-supplied bool wins; otherwise status=="error" is an error; absence
+// is false. Respecting a caller's explicit false is deliberate here: the
+// Anthropic API treats is_error as optional — sending false for true is the
+// only thing that would corrupt a turn, so the caller's value is never
+// overwritten when present.
+func zedNormalizeToolResultIsError(rawBlock any) {
+	block, ok := rawBlock.(map[string]any)
+	if !ok || block["type"] != "tool_result" {
+		return
+	}
+	block["is_error"] = ResolveToolResultIsError(block)
 }
 
 // zedResponsesProviderRequest builds the OpenAI Responses body nested in the

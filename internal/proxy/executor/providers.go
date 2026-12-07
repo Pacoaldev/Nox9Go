@@ -1080,6 +1080,17 @@ func withDisabledParallelToolUse(tc any) map[string]any {
 // function-call history translated to OpenAI format) may contain other
 // characters; those are rewritten deterministically as "toolu_<sha256>" so
 // the same id always maps to the same replacement, keeping tool_use and
+// ResolveToolResultIsError decides the tool_result `is_error` field. Mapping
+// is upstream's openai-to-claude.js resolveToolResultIsError: caller-supplied
+// bool wins; otherwise status==="error" is an error; anything else is not.
+func ResolveToolResultIsError(source map[string]any) bool {
+	if v, ok := source["is_error"].(bool); ok {
+		return v
+	}
+	status, _ := source["status"].(string)
+	return status == "error"
+}
+
 // tool_result blocks paired. mapping must be shared across the whole request.
 func sanitizeToolUseID(id string, mapping map[string]string) string {
 	if id == "" {
@@ -1176,7 +1187,7 @@ func convertOpenAIMessagesToClaude(messages []any) (systemText string, claudeMes
 			// that re-serialize the block through a strict Rust struct — Zed
 			// answers "missing field `is_error`" to a request Anthropic itself
 			// accepts. Emitting it always keeps one body valid on both.
-			isError, _ := msgMap["is_error"].(bool)
+			isError := ResolveToolResultIsError(msgMap)
 			intermediate = append(intermediate, map[string]any{
 				"role": "user",
 				"content": []any{

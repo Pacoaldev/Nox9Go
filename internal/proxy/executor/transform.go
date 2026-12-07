@@ -847,6 +847,16 @@ func normalizeTopLevelReasoning(reqMap map[string]any) bool {
 	return true
 }
 
+// nimReasoningAliasProviders are upstreams whose OpenAI-compatible deserializer
+// treats assistant `reasoning` and `reasoning_content` as aliases for one
+// field: sending both makes it report a duplicate field, and `reasoning`
+// alone is unknown. NVIDIA NIM does this (TRouter CHANGELOG v0.5.112: "NVIDIA
+// NIM: normalize assistant `reasoning` aliases to `reasoning_content` before
+// forwarding, avoiding NIM's duplicate-field 400 when clients send both").
+var nimReasoningAliasProviders = map[string]bool{
+	"nvidia": true,
+}
+
 // strictReasoningMessageProviders are upstreams whose OpenAI-compatible
 // validator rejects unknown assistant-message fields. A client that talked to a
 // reasoning model echoes the prior turn's reasoning back on every assistant
@@ -878,11 +888,14 @@ var reasoningMessageFields = []string{"reasoning_content", "reasoning_details", 
 // clients replay reasoning, and a `reasoning` key on any other role is already
 // dropped by the whitelist pass.
 func stripStrictReasoningFields(reqMap map[string]any, provider string) bool {
-	if !strictReasoningMessageProviders[provider] {
-		return false
-	}
 	msgs, ok := reqMap["messages"].([]any)
 	if !ok {
+		return false
+	}
+	if nimReasoningAliasProviders[provider] {
+		return renameReasoningAliases(msgs)
+	}
+	if !strictReasoningMessageProviders[provider] {
 		return false
 	}
 	changed := false
@@ -904,6 +917,52 @@ func stripStrictReasoningFields(reqMap map[string]any, provider string) bool {
 	return changed
 }
 
+// renameReasoningAliases folds the assistant `reasoning` alias into
+// `reasoning_content` so an alias-deserializing upstream (NIM) sees exactly one
+// canonical field. When the message already carries a usable
+// `reasoning_content` value, that value wins and the alias is dropped; an
+// absent, null or whitespace-only target is filled from the alias first, the
+// way TRouter's renameMessageFields rule does. The alias key never survives,
+// and only assistant turns are touched — clients replay reasoning there.
+func renameReasoningAliases(msgs []any) bool {
+	changed := false
+	for _, m := range msgs {
+		msgMap, ok := m.(map[string]any)
+		if !ok {
+			continue
+		}
+		if role, _ := msgMap["role"].(string); role != "assistant" {
+			continue
+		}
+		reasoning, hasReasoning := msgMap["reasoning"]
+		if !hasReasoning {
+			continue
+		}
+		if existing, present := msgMap["reasoning_content"]; present && !reasoningValueEmpty(existing) {
+			delete(msgMap, "reasoning")
+			changed = true
+			continue
+		}
+		msgMap["reasoning_content"] = reasoning
+		delete(msgMap, "reasoning")
+		changed = true
+	}
+	return changed
+}
+
+// reasoningValueEmpty reports whether a reasoning_content value carries no
+// text: an explicit null or a string that is all whitespace.
+func reasoningValueEmpty(v any) bool {
+	switch t := v.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(t) == ""
+	default:
+		return false
+	}
+}
+
 // stripStrictReasoningFieldsForProvider returns a new body with reasoning fields
 // stripped for the given provider, or nil if no change is needed.
 func stripStrictReasoningFieldsForProvider(body []byte, provider string) []byte {
@@ -920,8 +979,11 @@ func stripStrictReasoningFieldsForProvider(body []byte, provider string) []byte 
 }
 
 // StripStrictReasoningFields is the exported variant that can be called from
-// other packages (e.g. the chat fallback) to remove unsupported reasoning
-// fields from a request body for providers with strict message validators.
+// other packages (e.g. the chat fallback) to prepare assistant reasoning for
+// the given provider's validator. For strict-message providers it removes the
+// unsupported reasoning fields; for NIM-style alias-deserializing upstreams
+// (nvidia) it renames `reasoning` onto `reasoning_content` instead of
+// dropping it. It returns nil when no change is needed.
 func StripStrictReasoningFields(body []byte, provider string) []byte {
 	return stripStrictReasoningFieldsForProvider(body, provider)
 }
