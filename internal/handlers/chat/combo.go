@@ -813,7 +813,11 @@ func (h *ChatHandler) handleComboFallback(ctx context.Context, w http.ResponseWr
 						// per-connection cooldown above keeps its own meaning —
 						// it is the connection that failed — while the pair
 						// lockout is the wider scope.
-						if providers.RetryableStatusCodes[ue.StatusCode] {
+						// A spent-credit verdict a provider answers on an otherwise request-scoped
+						// status (a 400 whose body names the empty balance) joins the retryable
+						// statuses: the account cannot pay, so the walk advances like the 402 it
+						// usually travels with.
+						if providers.RetryableStatusCodes[ue.StatusCode] || providers.IsQuotaExhaustedError(ue.StatusCode, ue.Body) {
 							h.comboLockRetryable(ctx, &excludeIDs, connID, modelInfo.Provider, modelInfo.Model, ue)
 						} else {
 							retry.note(ue)
@@ -1173,7 +1177,11 @@ func (h *ChatHandler) handleMessagesComboFallback(ctx context.Context, w http.Re
 						// per-connection cooldown above keeps its own meaning —
 						// it is the connection that failed — while the pair
 						// lockout is the wider scope.
-						if providers.RetryableStatusCodes[ue.StatusCode] {
+						// A spent-credit verdict a provider answers on an otherwise request-scoped
+						// status (a 400 whose body names the empty balance) joins the retryable
+						// statuses: the account cannot pay, so the walk advances like the 402 it
+						// usually travels with.
+						if providers.RetryableStatusCodes[ue.StatusCode] || providers.IsQuotaExhaustedError(ue.StatusCode, ue.Body) {
 							h.comboLockRetryable(ctx, &excludeIDs, connID, modelInfo.Provider, modelInfo.Model, ue)
 						} else {
 							retry.note(ue)
@@ -1286,6 +1294,19 @@ func (h *ChatHandler) comboLockRetryable(ctx context.Context, excludeIDs *[]stri
 	// Upstream parity (checkFallbackError): request-scoped 4xx (400/404/405/
 	// 409/422/...) must not lock the account — the bug is in the request,
 	// not the credential. Only lock when ShouldFallback is set.
+	if !cls.ShouldFallback {
+		// A spent-credit verdict a provider answers on an otherwise request-scoped
+		// status (a 400 whose body names the empty balance) says the account cannot
+		// pay, not that the request is wrong. Treat it like the 402 it usually
+		// travels with so the pass advances and the failed account is parked.
+		if providers.IsQuotaExhaustedError(ue.StatusCode, ue.Body) {
+			cls = providers.ErrorClassification{
+				ShouldFallback:  true,
+				CooldownMs:      providers.CreditExhaustedCooldownMs,
+				NewBackoffLevel: currentLevel,
+			}
+		}
+	}
 	if !cls.ShouldFallback || cls.CooldownMs <= 0 {
 		return
 	}

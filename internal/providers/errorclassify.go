@@ -29,6 +29,13 @@ var BackoffConfig = struct {
 // TransientCooldownMs is the default cooldown for unmatched/unknown errors.
 const TransientCooldownMs = 30 * 1000 // 30 seconds
 
+// CreditExhaustedCooldownMs is the hold the failover loop puts on an account
+// whose credit arithmetic verdict arrived on an otherwise request-scoped 400.
+// It mirrors the 402 credit rule (cooldownLong): whether the upstream spelled
+// the spent balance as 402 or wrapped it in a 400, the account cannot pay for
+// the same two minutes.
+const CreditExhaustedCooldownMs = cooldownLong
+
 // cooldown durations (ms) used by ERROR_RULES
 const (
 	cooldownLong  = 2 * 60 * 1000 // 2 minutes

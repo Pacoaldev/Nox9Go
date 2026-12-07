@@ -283,6 +283,18 @@ func cleanGeminiSchema(schema map[string]any) {
 			},
 		}
 		schema["required"] = []string{"reason"}
+		return
+	}
+
+	// TRouter parity: a node that escapes every rule above still carrying no
+	// `type` reaches the Gemini schema proto untyped and is silently mis-
+	// typed or rejected. Reuse the shape-based inference already used for
+	// items (properties → object, items → array, anything else → string)
+	// so the predicate is present on every node forwarded downstream, top
+	// level included (an empty schema already became the object placeholder
+	// above, and a properties-bearing root gets "object" either way).
+	if len(schema) > 0 {
+		inferItemsType(schema)
 	}
 }
 

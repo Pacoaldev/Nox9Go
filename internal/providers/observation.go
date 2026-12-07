@@ -64,6 +64,7 @@ var observationTextRules = []struct {
 	{"insufficient balance", SignalQuotaExceeded},
 	{"insufficient funds", SignalQuotaExceeded},
 	{"balance is insufficient", SignalQuotaExceeded},
+	{"balance too low", SignalQuotaExceeded},
 	{"you have reached the daily limit", SignalQuotaExceeded},
 	{"daily limit", SignalQuotaExceeded},
 	{"free-models-per-day", SignalQuotaExceeded},
@@ -148,6 +149,26 @@ func observationStatusSignal(status int) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// IsQuotaExhaustedError reports whether a 400 or 402 whose body names a spent
+// balance says the account cannot pay — a fact the failover loop must treat
+// like the 402 it usually travels with, not like the request-shape rejection
+// a bare 400 usually is. It deliberately reuses the SignalQuotaExceeded
+// vocabulary through ClassifyObservation — the dashboard's capacity DB and the
+// failover loop must never disagree on what “out of credits” means.
+//
+// A body the classifier refuses (a genuine request-shape rejection, an
+// unsupported-modality gate, an auth verdict) does not qualify: “invalid api
+// key” stays terminal, and “maximum context length” stays a fit error.
+func IsQuotaExhaustedError(statusCode int, body []byte) bool {
+	switch statusCode {
+	case http.StatusBadRequest, http.StatusPaymentRequired:
+	default:
+		return false
+	}
+	obs, ok := ClassifyObservation(statusCode, body, nil)
+	return ok && obs.Signal == SignalQuotaExceeded
 }
 
 var embeddedShapeErrorNeedles = []string{

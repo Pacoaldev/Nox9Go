@@ -145,23 +145,57 @@ func (h *ChatHandler) handleStreamResponse(ctx context.Context, w http.ResponseW
 	flusher := internalproxy.WriteSSEHeaders(hw)
 
 	if !translate {
-		err := internalproxy.ScanStream(upstream, func(payload []byte) {
+		// OpenAI passthrough: relay upstream frames verbatim, but keep the
+		// terminator honest on the client wire. A provider that sends its
+		// sentinel twice (`data: [DONE]\n\ndata: [DONE]\n\n`) used to reach
+		// strict SSE clients as two bogus end frames (TRouter fix), and one
+		// that never sends one left the stream unterminated. Adjacent
+		// sentinel frames collapse to exactly one, and a sentinel-free
+		// stream gets exactly one appended at end-of-stream. Content frames
+		// are forwarded untouched: "[DONE]" inside a completion's text is
+		// matched only against the bare sentinel payload, never a substring
+		// of the body. A stream that carries event labels (the Claude wire,
+		// a vendor's own vocabulary) is relayed just as verbatim and is
+		// never given an OpenAI terminator it did not ask for.
+		sentSentinel := false
+		labeledVocabulary := false
+		err := internalproxy.ScanStreamEvents(upstream, func(ev internalproxy.SSEEvent) bool {
+			if ev.Event != "" {
+				labeledVocabulary = true
+			}
+			isDone := bytes.Equal(bytes.TrimSpace(ev.Data), []byte("[DONE]"))
+			if isDone && sentSentinel {
+				// The sentinel for this frame run is already on the wire.
+				return true
+			}
+			sentSentinel = isDone
 			if metrics.TTFT == 0 {
 				metrics.TTFT = time.Since(startTime).Milliseconds()
 			}
-			frame := append([]byte("data: "), payload...)
+			frame := append([]byte("data: "), ev.Data...)
 			frame = append(frame, '\n', '\n')
 			metrics.ResponseBuf.Write(frame)
 			_, _ = hw.Write(frame)
 			if flusher != nil {
 				flusher.Flush()
 			}
-			if usage := translator.ParseResponseUsage(payload); usage != nil {
+			if usage := translator.ParseResponseUsage(ev.Data); usage != nil {
 				translator.SetUsage(ctx, usage)
 			}
+			return true
 		})
 		if err != nil {
 			return err
+		}
+		if !labeledVocabulary && !sentSentinel {
+			// A stream whose upstream never sent the terminator still ends
+			// with exactly one sentinel.
+			frame := []byte("data: [DONE]\n\n")
+			metrics.ResponseBuf.Write(frame)
+			_, _ = hw.Write(frame)
+			if flusher != nil {
+				flusher.Flush()
+			}
 		}
 		return nil
 	}

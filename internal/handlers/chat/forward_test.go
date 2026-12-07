@@ -259,10 +259,10 @@ func TestHandleStreamResponse_NonTranslate(t *testing.T) {
 	if rec.Header().Get(constants.HeaderContentType) != constants.ContentTypeEventStream {
 		t.Errorf("expected event-stream content type, got %q", rec.Header().Get(constants.HeaderContentType))
 	}
-	if rec.Body.String() != "data: chunk1\n\ndata: chunk2\n\n" {
-		t.Errorf("expected raw passthrough, got %q", rec.Body.String())
+	if rec.Body.String() != "data: chunk1\n\ndata: chunk2\n\ndata: [DONE]\n\n" {
+		t.Errorf("expected raw passthrough with exactly one appended terminator, got %q", rec.Body.String())
 	}
-	if metrics.ResponseBuf.String() != "data: chunk1\n\ndata: chunk2\n\n" {
+	if metrics.ResponseBuf.String() != "data: chunk1\n\ndata: chunk2\n\ndata: [DONE]\n\n" {
 		t.Errorf("expected accumulated response buffer, got %q", metrics.ResponseBuf.String())
 	}
 	if metrics.TTFT < 0 {
