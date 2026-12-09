@@ -19,6 +19,8 @@
   - **Symptom** — CI's End-to-end job ended `55 pass / 2 fail`, both failures from the same line: `page.evaluate: ReferenceError: DEVICE_STORAGE_KEY is not defined ... at openAsPairedPhone (web/e2e/deviceMode.test.ts:57)`. The two rules that keep a paired phone out of the admin views were unguarded from the day the file was written.
   - **Root cause** — `page.evaluate` serialises the callback and runs it in the browser, so a module-scope constant of the test file is not an identifier in the page's realm. The callback threw before it set the token, and both tests failed inside the helper without reaching a single assertion.
   - **Change** — the key travels as data: `page.evaluate(([key, value]) => localStorage.setItem(key, value), [DEVICE_STORAGE_KEY, token])`. Reproduced against the real `/login` page — the old form answers the CI `ReferenceError`, the new one stores the token.
+  - **Change** — with the helper fixed, the second test reached the next defect: at its 390×844 viewport the sidebar is a drawer, so the `Quota Tracker` link resolved but sat outside the viewport and Playwright retried the click for 30 s. The test now asserts the entry is offered (`count()` is 1) and then navigates to the route it names, the way `mobileApiKeys.test.ts` already does.
+  - **Verified** — both scenarios driven end to end against a real gateway and Chromium: the paired phone lands on the panel with no `Quota Tracker` entry, and the password then reaches the Quota Tracker with no read-only refusal on the page.
 ## [1.2.0] - 2026-12-07
 
 ### Features

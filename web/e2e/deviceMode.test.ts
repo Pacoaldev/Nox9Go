@@ -104,9 +104,12 @@ describe('a paired phone', () => {
       await page.getByRole('button', { name: 'Login', exact: true }).click()
       await page.waitForURL('**/dashboard/**', { timeout: 15_000 })
 
-      // The same browser now reaches the admin views, and the Quota Tracker
-      // renders instead of reporting a refusal on every card.
-      await page.getByRole('link', { name: 'Quota Tracker' }).click()
+      // At this phone viewport the sidebar is a drawer, so the entry is in the
+      // DOM but off screen and a click can never land on it. Assert it is
+      // offered, then take the route it names — the way mobileApiKeys.test.ts
+      // navigates.
+      expect(await page.getByRole('link', { name: 'Quota Tracker' }).count()).toBe(1)
+      await page.goto(`${app.baseURL}/dashboard/quota`)
       await page.waitForURL('**/dashboard/quota', { timeout: 10_000 })
       await page.getByRole('heading', { name: 'Quota Tracker' }).waitFor({ timeout: 10_000 })
       expect(await page.getByText('Forbidden: a device token is read-only').count()).toBe(0)
