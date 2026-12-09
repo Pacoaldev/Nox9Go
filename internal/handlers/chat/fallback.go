@@ -861,6 +861,14 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	if providers.IsLocalByDesign(provider) {
 		ctx = internalproxy.WithAllowLoopback(ctx)
 	}
+	// A self-hosted OpenAI-compatible node is not a catalog provider, so
+	// IsLocalByDesign cannot speak for it — the exception follows the endpoint
+	// instead. Only a loopback endpoint is authorized: a node pointed at RFC1918
+	// space, carrier-grade NAT or a cloud metadata address stays blocked, so this
+	// is not the global opening ALLOW_PRIVATE_NETWORKING performs.
+	if providerCfg != nil && internalproxy.IsLoopbackURL(providerCfg.BaseURL) {
+		ctx = internalproxy.WithAllowLoopback(ctx)
+	}
 	sessionID := handlerutil.GetSessionID(ctx)
 
 	// The outbound guardrail tap goes here, not inside a response handler:

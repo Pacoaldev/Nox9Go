@@ -59,6 +59,36 @@ func IsPrivateIP(ip net.IP) bool {
 	return netguard.IsPrivateOrReserved(ip)
 }
 
+// IsLoopbackURL reports whether raw names a destination on the machine running
+// the gateway: a 127/8 or ::1 literal, or the name "localhost".
+//
+// It exists to scope the loopback authorization to the endpoint that needs it.
+// A self-hosted OpenAI-compatible node (Unsloth Studio, LM Studio, llama.cpp)
+// is such a destination, and it is not a catalog provider, so IsLocalByDesign
+// cannot speak for it. Authorizing by endpoint rather than by provider keeps the
+// exception where the operator pointed it: RFC1918 space, carrier-grade NAT and
+// the cloud metadata addresses stay blocked, which is what the guard is for.
+//
+// Only literals and the localhost name qualify. A hostname is never resolved
+// here: resolution would answer for an address the dial has not chosen yet, and
+// a name that resolves to loopback today can resolve elsewhere on the next
+// request.
+func IsLoopbackURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return false
+	}
+	host := u.Hostname()
+	if host == "" {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSuffix(host, "."), "localhost") {
+		return true
+	}
+	ip := netguard.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 // IsPrivateNetworkingAllowed reports whether connections to private/local IPs
 // are globally permitted via ALLOW_PRIVATE_NETWORKING=true/1.
 func IsPrivateNetworkingAllowed() bool {

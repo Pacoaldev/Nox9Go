@@ -170,3 +170,39 @@ func TestNewSafeDialer_BlocksZonedLoopbackLiteral(t *testing.T) {
 		t.Fatalf("zoned loopback literal dialled: err = %v, want ErrSSRFBlocked", err)
 	}
 }
+
+// TestIsLoopbackURL pins the scoped exception a self-hosted OpenAI-compatible
+// node needs. A node whose endpoint is the operator's own machine (Unsloth
+// Studio, LM Studio, llama.cpp) is a loopback destination and nothing else:
+// authorizing it must not also authorize RFC1918 space or a cloud metadata
+// address, which are what the guard exists for.
+func TestIsLoopbackURL(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{"ipv4 loopback", "http://127.0.0.1:8888/v1", true},
+		{"ipv4 loopback other host in 127/8", "http://127.0.0.5:1234/v1", true},
+		{"localhost name", "http://localhost:8888/v1", true},
+		{"localhost with trailing dot", "http://localhost.:8888/v1", true},
+		{"ipv6 loopback", "http://[::1]:8888/v1", true},
+		{"uppercase scheme and host", "HTTP://LOCALHOST:8888/v1", true},
+		{"loopback without port", "http://127.0.0.1", true},
+		{"rfc1918 is not loopback", "http://192.168.1.10:11434/v1", false},
+		{"rfc1918 ten slash eight is not loopback", "http://10.0.0.5:8080/v1", false},
+		{"tailscale cgnat is not loopback", "http://100.100.100.200/v1", false},
+		{"cloud metadata is not loopback", "http://169.254.169.254/latest/meta-data", false},
+		{"public host is not loopback", "https://api.openai.com/v1", false},
+		{"hostname resolving to public is not loopback", "https://example.com/v1", false},
+		{"empty", "", false},
+		{"not a url", "127.0.0.1:8888", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsLoopbackURL(tt.raw); got != tt.want {
+				t.Errorf("IsLoopbackURL(%q) = %v, want %v", tt.raw, got, tt.want)
+			}
+		})
+	}
+}

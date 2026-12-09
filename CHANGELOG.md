@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.1] - Unreleased
+
+### Fixes
+- **A self-hosted OpenAI-compatible node on loopback routes instead of answering 502.** (`internal/proxy/ssrf.go`, `internal/handlers/chat/fallback.go`, `ssrf_test.go`, `loopback_node_test.go`)
+  - **Symptom** — a node pointing at Unsloth Studio, LM Studio or llama.cpp on `127.0.0.1` imported its models from `/models` and then failed every chat with `502 ... dial tcp 127.0.0.1:8888: request to private/reserved IP blocked by SSRF protection`. The dashboard's own node validation reached the same endpoint, so the two paths disagreed about it.
+  - **Root cause** — the chat path authorized loopback only through `providers.IsLocalByDesign`, which answers for catalog providers such as `ollama-local`. A custom node is not a catalog provider, so its endpoint was never classified and the guard refused the dial.
+  - **Change** — `proxy.IsLoopbackURL` judges the endpoint the request will dial, and `tryForwardWithConnection` authorizes loopback when it answers true. The predicate accepts only a `127/8` or `::1` literal and the name `localhost`, and never resolves DNS, so the exception stays where the operator pointed it: RFC1918 space, carrier-grade NAT and the cloud metadata addresses remain blocked. `ALLOW_PRIVATE_NETWORKING` keeps its existing gateway-wide meaning.
+
 ## [1.2.0] - 2026-12-07
 
 ### Features
