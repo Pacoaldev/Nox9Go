@@ -54,7 +54,11 @@ async function openAsPairedPhone(token: string) {
   await context.addCookies([{ name: DEVICE_COOKIE, value: token, url: app.baseURL }])
   const page = await context.newPage()
   await page.goto(`${app.baseURL}/login`)
-  await page.evaluate((value) => localStorage.setItem(DEVICE_STORAGE_KEY, value), token)
+  // `page.evaluate` runs in the browser, so a module-scope constant is not an
+  // identifier there: referencing DEVICE_STORAGE_KEY inside the callback threw
+  // `ReferenceError: DEVICE_STORAGE_KEY is not defined` and failed both tests in
+  // this file before either could assert anything. The key travels as data.
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [DEVICE_STORAGE_KEY, token] as const)
   return { context, page }
 }
 
