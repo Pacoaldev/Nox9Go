@@ -23,23 +23,29 @@ import (
 // dashboard poll repeated the whole call. The log showed the consequence: far
 // more "context canceled" than "context deadline exceeded".
 //
-// The upstream here answers the first request only after the test releases it,
-// and fails every later one, so the shared call must complete for the follower
-// to see anything. That also pins that exactly one upstream call was made.
+// The upstream here answers the first catalog request only after the test
+// releases it, and fails every later one, so the shared call must complete for
+// the follower to see anything. That also pins that exactly one catalog call was
+// made. Metadata routes answer 404 and are not counted: a node without `/props`
+// or `/api/v0/models` must not turn into a second catalog fetch.
 func TestLiveCatalogFlightSurvivesLeaderCancellation(t *testing.T) {
 	var calls atomic.Int32
 	entered := make(chan struct{})
 	release := make(chan struct{})
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/models" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		if calls.Add(1) == 1 {
 			close(entered)
 			<-release
 			w.Write([]byte(`{"data":[{"id":"m-one"}]}`))
 			return
 		}
-		// Any second call means the flight was not shared: it would find
-		// nothing, which is exactly the regression this test guards.
+		// Any second catalog call means the flight was not shared: it would
+		// find nothing, which is exactly the regression this test guards.
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer srv.Close()

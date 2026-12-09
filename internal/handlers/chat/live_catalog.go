@@ -17,11 +17,12 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/sync/singleflight"
 
-	"nox9go/proxy/internal/handlerutil"
 	"nox9go/proxy/internal/handlers/shared"
+	"nox9go/proxy/internal/handlerutil"
 	"nox9go/proxy/internal/log"
 	"nox9go/proxy/internal/models"
 	"nox9go/proxy/internal/providers"
+	internalproxy "nox9go/proxy/internal/proxy"
 )
 
 // Live model discovery for /v1/models, ported from the upstream
@@ -449,6 +450,12 @@ func (h *ChatHandler) fetchGrokCLILiveCatalog(ctx context.Context, conn *models.
 // fetchCompatibleNodeModels ports upstream fetchCompatibleModelIds: a custom
 // node without configured models is asked directly (`GET <baseUrl>/models`),
 // which is how a node can publish models its custom-model rows do not cover.
+//
+// A self-hosted node (llama-server under Unsloth Studio, LM Studio, llama.cpp)
+// publishes ids there but never states the window it loaded, so the listing then
+// falls back to the static 128k default and every client believes the model
+// accepts far more than it does. Its own metadata endpoint is the only
+// authority, so the ids are annotated with the window the node reports.
 func (h *ChatHandler) fetchCompatibleNodeModels(ctx context.Context, conn *models.ProviderConnection, connData *shared.ConnectionData, providerID string) []LiveModel {
 	apiKey := connData.APIKey
 	if apiKey == "" {
@@ -461,15 +468,22 @@ func (h *ChatHandler) fetchCompatibleNodeModels(ctx context.Context, conn *model
 	}
 
 	headers := map[string]string{"Content-Type": "application/json"}
+	var modelsURL string
+	// Only an OpenAI-compatible node is asked for its loaded window: `/props`
+	// and `/api/v0/models` are llama.cpp and LM Studio routes, and an
+	// Anthropic-compatible node publishes its listing in a shape of its own.
+	readLocalLimits := false
 	switch {
 	case strings.HasPrefix(providerID, "openai-compatible-"):
 		headers["Authorization"] = "Bearer " + apiKey
+		modelsURL = compatibleModelsURL(baseURL)
+		readLocalLimits = true
 	case strings.HasPrefix(providerID, "anthropic-compatible-"):
 		baseURL = strings.TrimSuffix(baseURL, "/messages/models")
 		if !strings.HasSuffix(baseURL, "/messages") {
-			baseURL += "/models"
+			modelsURL = baseURL + "/models"
 		} else {
-			baseURL = strings.TrimSuffix(baseURL, "/messages") + "/models"
+			modelsURL = strings.TrimSuffix(baseURL, "/messages") + "/models"
 		}
 		headers["x-api-key"] = apiKey
 		headers["anthropic-version"] = "2023-06-01"
@@ -478,29 +492,180 @@ func (h *ChatHandler) fetchCompatibleNodeModels(ctx context.Context, conn *model
 		return nil
 	}
 
+	body, ok := h.getNodeJSON(ctx, modelsURL, headers)
+	if !ok {
+		return nil
+	}
+	models := parseOpenAIStyleModelIDs(body)
+	if len(models) == 0 {
+		return nil
+	}
+	if readLocalLimits {
+		h.annotateLocalContextWindows(ctx, baseURL, headers, models)
+	}
+	return models
+}
+
+// compatibleModelsURL derives the listing endpoint from what the operator
+// stored. A baseUrl is either the API root ("http://host:8888/v1") or a full
+// chat route ("http://host:8888/v1/chat/completions"); asking for the root
+// itself returns 404 on every real node, so the route is resolved rather than
+// assumed.
+func compatibleModelsURL(baseURL string) string {
+	url := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	for _, route := range []string{"/chat/completions", "/completions", "/messages", "/responses"} {
+		if strings.HasSuffix(url, route) {
+			return strings.TrimSuffix(url, route) + "/models"
+		}
+	}
+	if strings.HasSuffix(url, "/models") {
+		return url
+	}
+	return url + "/models"
+}
+
+// annotateLocalContextWindows fills in the context window a self-hosted node
+// reports for its models. Both llama.cpp (and Unsloth Studio, which runs it) and
+// LM Studio publish one, and neither is visible in the OpenAI `/models` shape.
+// A node that answers neither keeps the ids unannotated, so the static table
+// still decides and no guess is presented as the node's own number.
+//
+// Only a loopback endpoint is probed. A remote compatible node is somebody
+// else's API: it may not implement these routes, and asking costs a round trip
+// on every cold catalogue fetch for nothing.
+func (h *ChatHandler) annotateLocalContextWindows(ctx context.Context, baseURL string, headers map[string]string, models []LiveModel) {
+	if !internalproxy.IsLoopbackURL(baseURL) {
+		return
+	}
+	origin := originOf(baseURL)
+
+	// llama.cpp / Unsloth Studio: one loaded context, shared by every model.
+	if body, ok := h.getNodeJSON(ctx, origin+"/props", headers); ok {
+		if nCtx := llamaPropsContextWindow(body); nCtx > 0 {
+			for i := range models {
+				models[i].ContextLength = nCtx
+				models[i].LimitsAuthoritative = true
+			}
+			return
+		}
+	}
+
+	// LM Studio: a window per model.
+	body, ok := h.getNodeJSON(ctx, origin+"/api/v0/models", headers)
+	if !ok {
+		return
+	}
+	windows := lmStudioContextWindows(body)
+	if len(windows) == 0 {
+		return
+	}
+	for i := range models {
+		if window := windows[models[i].ID]; window > 0 {
+			models[i].ContextLength = window
+			models[i].LimitsAuthoritative = true
+		}
+	}
+}
+
+// getNodeJSON performs one bounded GET against a custom node and returns the
+// body only for a 200. Every failure is a miss: the listing is a convenience,
+// and a node that does not implement a metadata route must not lose its models.
+func (h *ChatHandler) getNodeJSON(ctx context.Context, url string, headers map[string]string) ([]byte, bool) {
+	// A self-hosted node lives on loopback and the inference client authorizes
+	// that destination by endpoint (proxy.IsLoopbackURL), but the catalogue
+	// client is a different transport with the same guard and had no such
+	// authorization: every listing request was refused before it dialled, so a
+	// local node's catalogue was always empty and the static table decided its
+	// limits. Authorize the same endpoint here, and only for loopback.
+	if internalproxy.IsLoopbackURL(url) {
+		ctx = internalproxy.WithAllowLoopback(ctx)
+	}
 	reqCtx, cancel := context.WithTimeout(ctx, liveCatalogFastHTTP)
 	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, baseURL, nil)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}
 	resp, err := h.Client.Do(req)
 	if err != nil {
-		log.Warn("models", "compatible node catalog fetch failed", "conn", conn.ID, "error", handlerutil.SanitizedUpstreamError(err))
-		return nil
+		return nil, false
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil
+		return nil, false
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
+		return nil, false
+	}
+	return body, true
+}
+
+// originOf drops the path from a node base URL, so a metadata route that lives
+// at the server root (llama.cpp `/props`, LM Studio `/api/v0/models`) is
+// reachable from a baseUrl carrying `/v1`.
+func originOf(baseURL string) string {
+	url := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	scheme, rest, found := strings.Cut(url, "://")
+	if !found {
+		return url
+	}
+	host, _, _ := strings.Cut(rest, "/")
+	if host == "" {
+		return url
+	}
+	return scheme + "://" + host
+}
+
+// llamaPropsContextWindow reads the loaded context out of a llama.cpp `/props`
+// answer. The window sits under `default_generation_settings.n_ctx`; a bare
+// top-level `n_ctx` is accepted because `/props` has carried both spellings.
+func llamaPropsContextWindow(body []byte) int {
+	var payload struct {
+		NCtx                      int `json:"n_ctx"`
+		DefaultGenerationSettings struct {
+			NCtx int `json:"n_ctx"`
+		} `json:"default_generation_settings"`
+	}
+	if json.Unmarshal(body, &payload) != nil {
+		return 0
+	}
+	if payload.DefaultGenerationSettings.NCtx > 0 {
+		return payload.DefaultGenerationSettings.NCtx
+	}
+	if payload.NCtx > 0 {
+		return payload.NCtx
+	}
+	return 0
+}
+
+// lmStudioContextWindows maps model id to the window LM Studio reports for it.
+func lmStudioContextWindows(body []byte) map[string]int {
+	var payload struct {
+		Data   []map[string]any `json:"data"`
+		Models []map[string]any `json:"models"`
+	}
+	if json.Unmarshal(body, &payload) != nil {
 		return nil
 	}
-	return parseOpenAIStyleModelIDs(body)
+	entries := payload.Data
+	if len(entries) == 0 {
+		entries = payload.Models
+	}
+	windows := make(map[string]int, len(entries))
+	for _, entry := range entries {
+		id := firstNonEmptyString(entry, "id", "name", "model")
+		if id == "" {
+			continue
+		}
+		if window := firstPositiveInt(entry, "max_context_length", "loaded_context_length", "context_length"); window > 0 {
+			windows[id] = window
+		}
+	}
+	return windows
 }
 
 // parseOpenAIStyleModelIDs reads the `data`/`models` array every OpenAI-style
