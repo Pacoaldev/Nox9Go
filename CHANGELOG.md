@@ -9,6 +9,13 @@
   - **Change** — `web/svelte.config.js` documents an empty default on purpose: no preprocessor and no filtered warning, so the a11y and reactivity diagnostics keep reaching the console. The twenty-one intentional reads carry `// svelte-ignore state_referenced_locally` at the declaration, the same local pragma `Modal.svelte` already uses. Nine labels gained `for`/`id` pairs, `${uid}-…` where the component is mounted more than once; four group headings became `<span>` with their classes untouched, so layout is unchanged.
   - **Verified** — the rebuild dropped from 46 warnings to 12, and the twelve that remain are the keyboard and role defects that need a per-site decision (`<div onclick>` without a key handler, drag zones without a role, `tabindex` on a chart `<rect>`, `autofocus`). `ratchet:svelte` still reports 0 unresolved identifiers at the pinned 71 errors, `oxlint --deny-warnings` is clean, and `go test ./web/...` passes on the rebuilt bundle.
 
+### Tooling
+- **The type-check ratchet no longer pins code nothing used: 71 errors down to 43.** (`web/src/components/**`, `web/scripts/svelte-check-baseline.json`)
+  - **Symptom** — `svelte-check` reported 28 `is declared but its value is never read` errors: icon imports, helper imports, two `$state` values that were written and never read, one dead `$derived`, one function and two props left behind by earlier work. They sat inside the pinned baseline, so the ratchet could not tell a new unused import from an old one — it only ever failed on additions.
+  - **Root cause** — the ratchet did its job: nothing was added. But nothing was removed either, so dead declarations accumulated until a quarter of the pinned count described code no one calls.
+  - **Change** — the 28 declarations are gone. Two of them were props (`onRefresh` on `CliToolsView` and `ProviderTopologyCard`) that their parents still passed, so the prop and the call site were removed together; deleting only the declaration would have moved the error into `App.svelte` and `AnalyticsView.svelte` instead of removing it. `svelte-check-baseline.json` now pins 43.
+  - **Verified** — `svelte-check` reports 43 errors and the same 12 warnings as before; `ratchet:svelte` reports 0 unresolved identifiers at the new baseline; `bun run build` is green; `oxlint --deny-warnings` is silent; `go test ./web/...` passes.
+
 ## [1.2.1] - 2026-12-10
 
 ### Fixes
