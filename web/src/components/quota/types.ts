@@ -9,6 +9,10 @@ export const REFRESH_INTERVAL_MS = 60000
 export const CLAUDE_REFRESH_INTERVAL_MS = 600000
 export const DEPLETED_QUOTA_THRESHOLD = 5
 export const AUTO_REFRESH_STORAGE_KEY = 'quotaAutoRefresh'
+// The operator's own card arrangement for the Quota Tracker. Per browser, like
+// AUTO_REFRESH_STORAGE_KEY: which provider an operator reads first is a reading
+// preference, not gateway policy, so it never enters the settings blob.
+export const CARD_ORDER_STORAGE_KEY = 'quotaCardOrder'
 export const ACCOUNT_PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
 export const ACCOUNT_PAGE_SIZE_MAX = 500
 

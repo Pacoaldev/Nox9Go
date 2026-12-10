@@ -28,6 +28,7 @@
   import { portal } from '../lib/ui/portal'
   import { getIconPath } from './connections/types'
   import EditConnectionModal, { type ConnectionUpdate } from './connections/EditConnectionModal.svelte'
+  import { moveInList, normalizeListAgainst } from '../lib/orderList'
   import QuotaTable from './quota/QuotaTable.svelte'
   import AutoPingScheduleModal, {
     type AutoPingSaveResult,
@@ -38,6 +39,7 @@
     ACCOUNT_PAGE_SIZE_MAX,
     ACCOUNT_PAGE_SIZE_OPTIONS,
     AUTO_REFRESH_STORAGE_KEY,
+    CARD_ORDER_STORAGE_KEY,
     CARD_VISIBILITY_KEY,
     CLAUDE_REFRESH_INTERVAL_MS,
     DEPLETED_QUOTA_THRESHOLD,
@@ -172,6 +174,12 @@
   // settings blob under CARD_VISIBILITY_KEY. Unpinning a card never disables the
   // provider: it only takes it out of the operator's shortlist.
   let cardVisibility = $state<CardVisibility>({})
+  // Which order the operator reads the cards in. A per-browser reading
+  // preference, not gateway policy, so it lives in localStorage beside
+  // quotaAutoRefresh instead of the settings blob. An empty list means "the
+  // default sort", and every render repairs it against the ids on screen.
+  let cardOrder = $state<string[]>([])
+  let dragCardId = $state<string | null>(null)
   let autoPingMaps = $state<{ claude: Record<string, boolean>; codex: Record<string, boolean> }>({
     claude: {},
     codex: {},
@@ -874,6 +882,53 @@
     ) as ProviderConnection[]
   })
 
+  // The saved arrangement applied to this render's ids: unknown ids are dropped
+  // and a connection the arrangement does not name lands after the arranged
+  // ones, so a newly added connection can never be hidden by an old order.
+  let orderedConnections = $derived.by<ProviderConnection[]>(() => {
+    const byID = new Map(sortedConnections.map((conn) => [conn.id, conn]))
+    return normalizeListAgainst(
+      cardOrder,
+      sortedConnections.map((conn) => conn.id),
+    )
+      .map((id) => byID.get(id))
+      .filter((conn): conn is ProviderConnection => Boolean(conn))
+  })
+  let currentCardOrder = $derived(
+    normalizeListAgainst(
+      cardOrder,
+      sortedConnections.map((conn) => conn.id),
+    ),
+  )
+  function saveCardOrder(next: string[]) {
+    cardOrder = next
+    try {
+      window.localStorage.setItem(CARD_ORDER_STORAGE_KEY, JSON.stringify(next))
+    } catch {
+      // Private mode or a full quota: the order still holds for this session.
+    }
+  }
+  function moveCard(id: string, delta: -1 | 1) {
+    saveCardOrder(moveInList(currentCardOrder, id, delta))
+  }
+  function startCardDrag(id: string) {
+    dragCardId = id
+  }
+  function endCardDrag() {
+    dragCardId = null
+  }
+  function dropCard(targetId: string) {
+    const moving = dragCardId
+    dragCardId = null
+    if (!moving || moving === targetId) return
+    const next = [...currentCardOrder]
+    const from = next.indexOf(moving)
+    const to = next.indexOf(targetId)
+    if (from < 0 || to < 0) return
+    next.splice(from, 1)
+    next.splice(to, 0, moving)
+    saveCardOrder(next)
+  }
   let hasEligibleConnections = $derived(totals.eligibleConnections > 0)
   let hasVisibleConnections = $derived(sortedConnections.length > 0)
   let emptyState = $derived(getConnectionsEmptyMessage(totals, providerFilter, accountFilter))
@@ -1000,6 +1055,19 @@
         const raw = s as unknown as Record<string, unknown>
         quotaVisibility = (raw?.quotaVisibility as QuotaVisibility) || {}
         cardVisibility = (raw?.[CARD_VISIBILITY_KEY] as CardVisibility) || {}
+        // A saved arrangement from another build can name a connection this
+        // render no longer has; normalizeListAgainst drops those on use.
+        const storedCardOrder = window.localStorage.getItem(CARD_ORDER_STORAGE_KEY)
+        if (storedCardOrder) {
+          try {
+            const parsed: unknown = JSON.parse(storedCardOrder)
+            if (Array.isArray(parsed)) {
+              cardOrder = parsed.filter((id): id is string => typeof id === 'string')
+            }
+          } catch {
+            // A corrupt value falls back to the default sort rather than throwing.
+          }
+        }
         // Nested shape from the server (Node parity): the settings key holds
         // two independent halves — the connections switch and the schedule map.
         const claudeConfig = raw?.claudeAutoPing as AutoPingSettings | undefined
@@ -1298,7 +1366,7 @@
   {:else}
     <!-- Provider cards: 2 columns, compact -->
     <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-      {#each sortedConnections as conn (conn.id)}
+      {#each orderedConnections as conn, cardPosition (conn.id)}
         {@const isActive = isConnectionActive(conn)}
         {@const quota = quotaData[conn.id]}
         {@const isLoading = quotaLoading[conn.id]}
@@ -1309,9 +1377,15 @@
         {@const hiddenQuotaRows = getHiddenQuotaRows(conn.provider, rawQuotas, quotaVisibility)}
 
         <div
-          class="flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-border-subtle bg-surface shadow-[var(--shadow-soft)] {isActive
+          class="flex min-w-0 flex-col overflow-hidden rounded-[14px] border bg-surface shadow-[var(--shadow-soft)] {isActive
             ? ''
-            : 'opacity-60'}"
+            : 'opacity-60'} {dragCardId && dragCardId !== conn.id
+            ? 'border-primary border-dashed'
+            : 'border-border-subtle'}"
+          ondragover={(event) => {
+            if (dragCardId) event.preventDefault()
+          }}
+          ondrop={() => dropCard(conn.id)}
         >
           <!-- Card header -->
           <div class="border-b border-border-subtle px-3 py-2">
@@ -1426,6 +1500,41 @@
                   </button>
                 {/if}
 
+                <!-- Card order: the handle drags, the arrows are the keyboard
+                     path. Both write the same saved arrangement. -->
+                <div class="flex items-center">
+                  <span
+                    role="button"
+                    aria-label="Drag to reorder card"
+                    title="Drag to reorder card"
+                    draggable="true"
+                    ondragstart={() => startCardDrag(conn.id)}
+                    ondragend={endCardDrag}
+                    class="flex h-8 w-6 cursor-grab items-center justify-center text-text-muted hover:text-text-main active:cursor-grabbing"
+                  >
+                    <span class="material-symbols-outlined text-[18px]">drag_indicator</span>
+                  </span>
+                  <button
+                    type="button"
+                    onclick={() => moveCard(conn.id, -1)}
+                    disabled={cardPosition === 0}
+                    aria-label="Move card up"
+                    title="Move card up"
+                    class="flex h-8 w-7 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main disabled:opacity-30 cursor-pointer"
+                  >
+                    <span class="material-symbols-outlined text-[18px]">keyboard_arrow_up</span>
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => moveCard(conn.id, 1)}
+                    disabled={cardPosition === orderedConnections.length - 1}
+                    aria-label="Move card down"
+                    title="Move card down"
+                    class="flex h-8 w-7 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main disabled:opacity-30 cursor-pointer"
+                  >
+                    <span class="material-symbols-outlined text-[18px]">keyboard_arrow_down</span>
+                  </button>
+                </div>
                 <!-- Card visibility: the `Custom` view lists only pinned cards.
                      This never disables the provider. -->
                 <button
