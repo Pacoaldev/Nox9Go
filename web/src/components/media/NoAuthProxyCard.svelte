@@ -10,6 +10,8 @@
 
   let { providerId }: Props = $props()
 
+  const uid = $props.id()
+
   const NONE_PROXY_POOL_VALUE = '__none__'
   const STRATEGIES = [
     { value: 'none', label: 'None (single pool)' },
@@ -96,8 +98,9 @@
   </div>
 
   <div class="flex flex-col gap-1.5 mb-4">
-    <label class="text-sm font-medium text-text-main">Proxy Pool</label>
+    <label class="text-sm font-medium text-text-main" for={`${uid}-proxy-pool`}>Proxy Pool</label>
     <select
+      id={`${uid}-proxy-pool`}
       value={proxyPoolId}
       onchange={(e) => handlePoolChange(e.currentTarget.value)}
       disabled={saving || isRotation}
@@ -114,8 +117,9 @@
   </div>
 
   <div class="flex flex-col gap-2">
-    <label class="text-sm font-medium text-text-main">Rotation Strategy</label>
+    <label class="text-sm font-medium text-text-main" for={`${uid}-rotation-strategy`}>Rotation Strategy</label>
     <select
+      id={`${uid}-rotation-strategy`}
       value={rotateStrategy}
       onchange={(e) => handleStrategyChange(e.currentTarget.value)}
       disabled={saving}

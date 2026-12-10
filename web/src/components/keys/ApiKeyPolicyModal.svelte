@@ -13,23 +13,31 @@
 
   // 0 means unlimited everywhere, so the initial value of an unset column is
   // 0 rather than blank: the operator sees "no limit" without guessing.
+  // svelte-ignore state_referenced_locally
   let rpm = $state(apiKey.rateLimitRpm ?? 0)
+  // svelte-ignore state_referenced_locally
   let tpm = $state(apiKey.rateLimitTpm ?? 0)
+  // svelte-ignore state_referenced_locally
   let concurrency = $state(apiKey.rateLimitConcurrency ?? 0)
   // The lifetime budget and the concurrency wait are the two governance columns
   // the modal gained alongside the per-window rates. Both read 0 as "unset":
   // no quota, and the server's default queue timeout.
+  // svelte-ignore state_referenced_locally
   let tokenQuota = $state(apiKey.tokenQuota ?? 0)
+  // svelte-ignore state_referenced_locally
   let queueTimeoutMs = $state(apiKey.queueTimeoutMs ?? 0)
 
   // expiresAt is stored as RFC3339. The input is a plain datetime-local because
   // the browser needs a local time and the server needs UTC; convert at the edge
   // instead of asking the operator to type a timezone.
+  // svelte-ignore state_referenced_locally
   let expiresLocal = $state(toLocalInput(apiKey.expiresAt))
+  // svelte-ignore state_referenced_locally
   let metadata = $state(apiKey.metadata ?? '')
   // Renaming lives here rather than in the table's row menu: the issue asked
   // for one dialog per key that edits the name and shows the policy, so
   // splitting it across two dialogs would undo that.
+  // svelte-ignore state_referenced_locally
   let name = $state(apiKey.name ?? '')
   let models = $state<string[]>([])
   let modelDraft = $state('')
@@ -42,6 +50,7 @@
   let hasLoadedModels = $state(false)
   // F-3 plan assignment. The plan is part of this same policy, so it is loaded
   // on open next to the allowlist rather than behind a second dialog.
+  // svelte-ignore state_referenced_locally
   let planId = $state(apiKey.planId ?? '')
   let plans = $state<Plan[]>([])
   let isLoadingPlans = $state(false)

@@ -53,6 +53,7 @@
     onUpdateModels,
   }: Props = $props()
 
+  // svelte-ignore state_referenced_locally
   let modalName = $state(editingCombo?.name || '')
   let modalNameError = $state('')
   let editingIdx = $state<number | null>(null)
@@ -62,12 +63,14 @@
 
   // Smart rules. The modal is remounted per open (the {#key} block in
   // CombosView), so reading the stored list once here is the reset.
+  // svelte-ignore state_referenced_locally
   let rules = $state<SmartRule[]>(parseSmartRules(editingCombo?.matchRules))
   let rulePreview = $state<ComboRulesPreview | null>(null)
   let rulePreviewError = $state('')
 
   // The window this combo advertises to a client, in tokens. 0 keeps the
   // server-derived minimum of its members; a declared value is published as-is.
+  // svelte-ignore state_referenced_locally
   let declaredWindow = $state(editingCombo?.contextWindow ?? 0)
   // Mirrors maxDeclaredComboContextWindow in internal/handlers/dashboard.
   const DECLARED_WINDOW_MAX = 100_000_000
@@ -250,7 +253,7 @@
 
     <!-- Models -->
     <div>
-      <label class="text-sm font-medium mb-1.5 block">Models</label>
+      <span class="text-sm font-medium mb-1.5 block">Models</span>
 
       {#if models.length === 0}
         <div class="text-center py-4 border border-dashed border-black/10 dark:border-white/10 rounded-lg bg-black/[0.01] dark:bg-white/[0.01]">
@@ -370,7 +373,7 @@
     <!-- Smart rules -->
     <div>
       <div class="flex items-center justify-between mb-1.5">
-        <label class="text-sm font-medium">Smart rules</label>
+        <span class="text-sm font-medium">Smart rules</span>
         <button
           type="button"
           onclick={addRule}

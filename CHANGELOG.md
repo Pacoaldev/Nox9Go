@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.2] - Unreleased
+
+### Fixes
+- **A dashboard rebuild no longer buries its own warnings in 46 lines of compiler noise.** (`web/svelte.config.js`, `web/src/components/**/*.svelte`)
+  - **Symptom** — `bun run build` printed the same 46 `[vite-plugin-svelte]` messages on every rebuild, led by `no Svelte config found at ... - using default configuration`, so a warning that mattered could not be told apart from the ones that never did. The type-check ratchet counts errors, not warnings, so CI never saw any of them either.
+  - **Root cause** — three unrelated things wrote into the same channel. The plugin had no `svelte.config.js` to read. Twenty-one `state_referenced_locally` warnings came from modals that deliberately seed their fields once, at mount, from the row they were opened for — the behaviour the comment above each declaration already describes. And thirteen `<label>` elements named a control they were never associated with: either the `for`/`id` pair was missing, or the label headed a group (a drag list of models, a row of capability toggles) where `<label>` is not the right element at all.
+  - **Change** — `web/svelte.config.js` documents an empty default on purpose: no preprocessor and no filtered warning, so the a11y and reactivity diagnostics keep reaching the console. The twenty-one intentional reads carry `// svelte-ignore state_referenced_locally` at the declaration, the same local pragma `Modal.svelte` already uses. Nine labels gained `for`/`id` pairs, `${uid}-…` where the component is mounted more than once; four group headings became `<span>` with their classes untouched, so layout is unchanged.
+  - **Verified** — the rebuild dropped from 46 warnings to 12, and the twelve that remain are the keyboard and role defects that need a per-site decision (`<div onclick>` without a key handler, drag zones without a role, `tabindex` on a chart `<rect>`, `autofocus`). `ratchet:svelte` still reports 0 unresolved identifiers at the pinned 71 errors, `oxlint --deny-warnings` is clean, and `go test ./web/...` passes on the rebuilt bundle.
+
 ## [1.2.1] - 2026-12-10
 
 ### Fixes

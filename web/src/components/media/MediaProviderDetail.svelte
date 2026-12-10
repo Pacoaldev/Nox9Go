@@ -33,6 +33,8 @@
     onRefresh
   }: Props = $props()
 
+  const uid = $props.id()
+
   const KIND_LABELS: Record<string, string> = {
     video: 'Video',
     embedding: 'Embedding',
@@ -1322,8 +1324,9 @@
         </div>
       {/if}
       <div class="flex flex-col gap-1.5">
-        <label class="text-xs font-medium text-text-muted">API Key / Token</label>
+        <label class="text-xs font-medium text-text-muted" for={`${uid}-api-key`}>API Key / Token</label>
         <input
+          id={`${uid}-api-key`}
           type="password"
           bind:value={newConnKey}
           placeholder="Enter API key"
@@ -1331,8 +1334,9 @@
         />
       </div>
       <div class="flex flex-col gap-1.5">
-        <label class="text-xs font-medium text-text-muted">Display Name (optional)</label>
+        <label class="text-xs font-medium text-text-muted" for={`${uid}-new-conn-name`}>Display Name (optional)</label>
         <input
+          id={`${uid}-new-conn-name`}
           type="text"
           bind:value={newConnName}
           placeholder="e.g. Primary Account"
@@ -1380,8 +1384,9 @@
         </button>
       </div>
       <div class="flex flex-col gap-1.5">
-        <label class="text-xs font-medium text-text-muted">Display Name</label>
+        <label class="text-xs font-medium text-text-muted" for={`${uid}-edit-conn-name`}>Display Name</label>
         <input
+          id={`${uid}-edit-conn-name`}
           type="text"
           bind:value={editConnName}
           class="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-text-main focus:outline-none focus:border-brand-500"
