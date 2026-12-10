@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.2.1] - Unreleased
+## [1.2.1] - 2026-12-10
 
 ### Fixes
 - **A self-hosted OpenAI-compatible node on loopback routes instead of answering 502.** (`internal/proxy/ssrf.go`, `internal/handlers/chat/fallback.go`, `ssrf_test.go`, `loopback_node_test.go`)
@@ -21,6 +21,7 @@
   - **Change** — the key travels as data: `page.evaluate(([key, value]) => localStorage.setItem(key, value), [DEVICE_STORAGE_KEY, token])`. Reproduced against the real `/login` page — the old form answers the CI `ReferenceError`, the new one stores the token.
   - **Change** — with the helper fixed, the second test reached the next defect: at its 390×844 viewport the sidebar is a drawer, so the `Quota Tracker` link resolved but sat outside the viewport and Playwright retried the click for 30 s. The test now asserts the entry is offered (`count()` is 1) and then navigates to the route it names, the way `mobileApiKeys.test.ts` already does.
   - **Verified** — both scenarios driven end to end against a real gateway and Chromium: the paired phone lands on the panel with no `Quota Tracker` entry, and the password then reaches the Quota Tracker with no read-only refusal on the page.
+
 ## [1.2.0] - 2026-12-07
 
 ### Features
