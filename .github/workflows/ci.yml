@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: "1.27"
+  GO_VERSION: "1.27.5"
   # Must match the bun that wrote web/bun.lock (lockfileVersion 2). A different
   # major rewrites the lockfile and --frozen-lockfile then fails.
   BUN_VERSION: "1.4.4"
