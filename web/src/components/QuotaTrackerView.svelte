@@ -110,7 +110,6 @@
   let quotaErrors = $state<Record<string, string>>({})
   let autoRefresh = $state(true)
   let hasHydratedAutoRefresh = $state(false)
-  let lastUpdated = $state<Date | null>(null)
   let refreshingAll = $state(false)
   let countdown = $state(60)
   let connectionsLoading = $state(true)
@@ -279,7 +278,6 @@
       },
       onComplete: () => {
         if (quotaCycleController === controller) quotaCycleController = null
-        lastUpdated = new Date()
         refreshingAll = false
       },
     })
@@ -673,7 +671,6 @@
 
   async function refreshProvider(connectionId: string, provider: string): Promise<void> {
     await fetchQuota(connectionId, provider, { force: true })
-    lastUpdated = new Date()
   }
 
   async function refreshAll(force = false): Promise<void> {

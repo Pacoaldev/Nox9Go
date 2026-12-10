@@ -643,7 +643,6 @@
     {pulseProvider}
     {lastProvider}
     {errorProvider}
-    onRefresh={() => loadStats(period)}
   />
 {/snippet}
 

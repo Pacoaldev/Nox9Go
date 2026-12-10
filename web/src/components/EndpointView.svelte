@@ -8,7 +8,6 @@
     Copy,
     ExternalLink,
     Loader2,
-    Plus,
     Power,
     Radio,
     Shield,

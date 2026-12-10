@@ -1,25 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import {
-    AlertCircle,
     Check,
-    Code2,
     Copy,
     ExternalLink,
-    FolderKanban,
-    HelpCircle,
     Key,
-    Layers,
-    Loader2,
     RefreshCw,
     Search,
-    Shield,
     Terminal,
-    Wrench,
     X,
-    Zap
   } from 'lucide-svelte'
-  import Card from '../lib/ui/Card.svelte'
   import { copyToClipboard } from '../lib/clipboard'
   import { api, type APIKey } from '../api/client'
   import HermesToolCard from './cli-tools/HermesToolCard.svelte'
@@ -28,12 +18,10 @@
 
   interface Props {
     apiKeys?: APIKey[]
-    onRefresh?: () => void
   }
 
   let {
-    apiKeys = [],
-    onRefresh
+    apiKeys = []
   }: Props = $props()
 
   let statuses = $state<Record<string, { installed?: boolean; version?: string | null; hasNox9Go?: boolean } | null>>({})
