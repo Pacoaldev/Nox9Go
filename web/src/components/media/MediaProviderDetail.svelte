@@ -396,7 +396,6 @@
   let exampleResponse = $state<string | null>(null)
   let exampleLatency = $state<number | null>(null)
 
-  const ttsVoices = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer']
 
   $effect(() => {
     if (kind === 'video') {
@@ -557,17 +556,6 @@
             voice: selectedVoice || 'alloy',
             response_format: ttsResponseFormat || 'json'
           })
-        })
-      } else if (kind === 'stt') {
-        const formData = new FormData()
-        formData.append('model', qualifiedModel)
-        formData.append('response_format', sttResponseFormat || 'json')
-        const dummyBlob = new Blob(['ID3...'], { type: 'audio/mp3' })
-        formData.append('file', dummyBlob, exampleInput || 'audio.mp3')
-        res = await fetch('/v1/audio/transcriptions', {
-          method: 'POST',
-          headers,
-          body: formData
         })
       } else if (kind === 'embedding') {
         headers['Content-Type'] = 'application/json'
@@ -1053,55 +1041,6 @@
             {/if}
           </div>
         </div>
-      {:else if kind === 'tts'}
-        <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-          <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">Voice</span>
-          <div class="w-full min-w-0 flex-1">
-            <select
-              bind:value={selectedVoice}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
-            >
-              {#each ttsVoices as v}
-                <option value={v}>{v.charAt(0).toUpperCase() + v.slice(1)}</option>
-              {/each}
-            </select>
-          </div>
-        </div>
-        <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-          <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">Input</span>
-          <div class="w-full min-w-0 flex-1 relative">
-            <input
-              bind:value={exampleInput}
-              class="w-full px-3 py-1.5 pr-7 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
-            />
-            {#if exampleInput}
-              <button
-                type="button"
-                onclick={() => (exampleInput = '')}
-                class="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-primary transition-colors cursor-pointer"
-              >
-                <span class="material-symbols-outlined text-[14px]">close</span>
-              </button>
-            {/if}
-          </div>
-        </div>
-        <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-          <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">Format</span>
-          <div class="w-full min-w-0 flex-1">
-            <select
-              bind:value={ttsResponseFormat}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
-            >
-              <option value="json">json (base64 preview)</option>
-              <option value="mp3">mp3 (direct audio)</option>
-              <option value="opus">opus</option>
-              <option value="aac">aac</option>
-              <option value="flac">flac</option>
-              <option value="wav">wav</option>
-              <option value="pcm">pcm</option>
-            </select>
-          </div>
-        </div>
       {:else if kind === 'embedding'}
         <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
           <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">Input</span>
@@ -1119,32 +1058,6 @@
                 <span class="material-symbols-outlined text-[14px]">close</span>
               </button>
             {/if}
-          </div>
-        </div>
-      {:else if kind === 'stt'}
-        <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-          <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">Audio File</span>
-          <div class="w-full min-w-0 flex-1">
-            <input
-              type="text"
-              bind:value={exampleInput}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main font-mono"
-            />
-          </div>
-        </div>
-        <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-          <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">Response Format</span>
-          <div class="w-full min-w-0 flex-1">
-            <select
-              bind:value={sttResponseFormat}
-              class="w-full px-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:border-primary text-text-main"
-            >
-              <option value="json">json</option>
-              <option value="text">text</option>
-              <option value="srt">srt</option>
-              <option value="verbose_json">verbose_json</option>
-              <option value="vtt">vtt</option>
-            </select>
           </div>
         </div>
       {:else if kind === 'systemone'}
