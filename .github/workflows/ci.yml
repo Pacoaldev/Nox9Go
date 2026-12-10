@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # The secret scan is the only job whose coverage depends on the event: a push
+  # scans the pushed range, while a run with no range scans the whole history.
+  # Without a schedule, a credential committed before this workflow existed is
+  # never examined again. Weekly, and the dispatch stays for on-demand runs.
+  schedule:
+    - cron: '0 4 * * 1'
 
 permissions:
   contents: read
@@ -35,7 +41,11 @@ jobs:
 
       - id: filter
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          # A run with no diff to compare against (manual or scheduled) has no
+          # "changed" set, so it counts as everything changed and the full suite
+          # runs. That is what makes the weekly schedule a real gate rather than
+          # a re-run of whatever the last commit happened to touch.
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "schedule" ]; then
             echo "web=true" >> "$GITHUB_OUTPUT"
             echo "go=true" >> "$GITHUB_OUTPUT"
             exit 0

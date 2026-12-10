@@ -44,4 +44,32 @@ regexes = [
   # instead of passing because the default rules miss a short unprefixed
   # constant sitting in a return statement.
   '''I\*7Cf%WZ#S&%1RlZJ&C2''',
+  # OAuth client ids are public identifiers, not credentials. Every one of them
+  # travels in the authorisation URL the browser opens (?client_id=…), and each
+  # is the constant its vendor's own CLI ships inside its binary. Nox9Go reads
+  # the matching client *secret* from the environment with an empty default, so
+  # no secret is stored here. Pinning the exact value keeps the rule armed for
+  # any other literal in the same file.
+  '''1071006060591-tmhssin2h21lcre235vtolojh4g403ep\.apps\.googleusercontent\.com''',
+  '''681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j\.apps\.googleusercontent\.com''',
+  '''b1a00492-073a-47ea-816f-4c329264a828''',
+  '''app_EMoamEEZ73f0CkXaXp7hrann''',
+  '''Iv1\.b507a08c87ecfe98''',
+  '''10009311001''',
+  # Edge's read-aloud endpoint carries this static token inside the browser
+  # itself (speech.platform.bing.com/...&trustedclienttoken=…), and edge-tts
+  # has shipped the same constant for years. It identifies no user and grants
+  # nothing on its own.
+  '''6A5AA1D4EAFF4E9FB37E23D68491D6F4''',
+  # Not a credential at all: `generic-api-key` fires on the word "Token" in this
+  # Go assignment, whose right-hand side is a struct field access. Reproduced
+  # with gitleaks v8.28.0 (Secret: totalSaved.Int64, entropy 3.58).
+  '''totalSaved\.Int64''',
+  # Placeholders from documentation, both quoted as examples rather than used:
+  # the README's curl sample sends `Bearer sk-your-api-key`, and upstream's
+  # planning doc (deleted in b7dcf4f1) shows a `sk-kimchi-test…` fixture inside
+  # a Go snippet. A rule match on an example is the rule working; these two
+  # strings cannot authenticate anything.
+  '''sk-your-api-key''',
+  '''sk-kimchi-test[\w\-]*''',
 ]
