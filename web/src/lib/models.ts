@@ -4098,6 +4098,10 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     {
       "id": "step-5-preview",
       "name": "Step 5 Preview"
+    },
+    {
+      "id": "subq-savant-1.4-free",
+      "name": "SubQ Savant 1.4 Free"
     }
   ],
   "oc": [
