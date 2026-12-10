@@ -62,12 +62,23 @@ jobs:
 
   # The frontend is embedded in the Go binary at compile time, and the Go tests
   # assert what a real bundle contains (PWA assets, compression variants, the
-  # SPA fallback). That makes the SPA a build input for every run, not only for
-  # runs that touch web/: a placeholder bundle answers 404 for every asset those
-  # tests require, which is what turned a release-only commit red. Built once
-  # here and shared as an artifact.
+  # SPA fallback). That makes the SPA a build input for every Go run, not only
+  # for runs that touch web/: a placeholder bundle answers 404 for every asset
+  # those tests require, which is what turned a release-only commit red. Built
+  # once here and shared as an artifact.
+  #
+  # It is still skipped when no job will consume it. `changes` reports web=false
+  # and go=false for a docs-only commit, and nothing downstream reads the bundle
+  # in that case: backend, race and vulnerabilities are all gated on go=true,
+  # and e2e on web=true. web=true can never arrive with go=false, because web/
+  # matches both filters, so the dependants' `needs.web.result == 'success'`
+  # stays exact — no tolerance for a skipped build creeping back in.
   web:
     name: Frontend (build, check, lint)
+    needs: changes
+    if: |
+      needs.changes.outputs.web == 'true' ||
+      needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
