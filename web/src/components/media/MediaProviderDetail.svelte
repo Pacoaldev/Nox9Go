@@ -173,7 +173,10 @@
       await api.createConnection({
         provider: provider.id,
         authType: 'apikey',
-        key: newConnKey.trim(),
+        // The payload field is apiKey: sending it as `key` was silently dropped
+        // by the server, which stored the row with an empty data blob and made
+        // every request from this page answer "no API key found".
+        apiKey: newConnKey.trim(),
         name: newConnName.trim() || undefined,
         isActive: 1
       })
@@ -394,6 +397,24 @@
   let copiedCurl = $state(false)
   let isTestingExample = $state(false)
   let exampleResponse = $state<string | null>(null)
+  // Data URLs / https URLs of the images the last image Run produced, so the
+  // response box can show the picture instead of only its base64 text.
+  let exampleImages = $state<string[]>([])
+  // Reads the payload's leading magic bytes (not the provider's claim) the same
+  // way the gateway names the format for MCP clients.
+  function detectImageMime(b64: string): string {
+    try {
+      const bytes = atob(b64.slice(0, 8))
+      const head = bytes.slice(0, 4)
+      if (head.charCodeAt(0) === 0x89 && head.includes('PNG')) return 'image/png'
+      if (head.startsWith('\xff\xd8')) return 'image/jpeg'
+      if (head.startsWith('GIF')) return 'image/gif'
+      if (head.startsWith('RIFF')) return 'image/webp'
+    } catch {
+      // atob can fail on partial or padded payloads; default below covers it.
+    }
+    return 'image/png'
+  }
   let exampleLatency = $state<number | null>(null)
 
 
@@ -511,6 +532,7 @@
   async function handleTestExample() {
     isTestingExample = true
     exampleResponse = null
+    exampleImages = []
     const start = performance.now()
     try {
       const defaultModel = effectiveModelId()
@@ -618,6 +640,17 @@
       if (cType.includes('application/json')) {
         const json = await res.json()
         exampleResponse = JSON.stringify(json, null, 2)
+        // An image answer carries the picture itself; a plain JSON dump hides
+        // it. Render the first image inline and link the rest.
+        if (kind === 'image' && Array.isArray(json?.data) && json.data.length > 0) {
+          exampleImages = json.data.map((item: any) => {
+            if (typeof item?.b64_json === 'string' && item.b64_json.length > 0) {
+              const mime = detectImageMime(item.b64_json)
+              return `data:${mime};base64,${item.b64_json}`
+            }
+            return typeof item?.url === 'string' ? item.url : null
+          }).filter((src: string | null): src is string => typeof src === 'string' && src.length > 0)
+        }
       } else if (cType.includes('audio/') || cType.includes('octet-stream')) {
         const blob = await res.blob()
         exampleResponse = `// Received audio binary: ${blob.type || 'audio/mp3'} (${blob.size} bytes)`
@@ -1205,6 +1238,21 @@
             Response {exampleLatency ? `(${exampleLatency}ms)` : ''}
           </span>
         </div>
+        {#if kind === 'image' && exampleImages.length > 0}
+          <div class="flex flex-wrap gap-3 mb-2">
+            {#each exampleImages as src, i (i)}
+              <a
+                href={src}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="block rounded-[10px] border border-border-subtle overflow-hidden bg-background"
+                title="Open the image in a new tab"
+              >
+                <img src={src} alt={`Generated image ${i + 1}`} class="max-w-xs max-h-72 object-contain" />
+              </a>
+            {/each}
+          </div>
+        {/if}
         <pre class="bg-sidebar rounded-lg px-3 py-2.5 text-xs font-mono text-text-main overflow-x-auto whitespace-pre-wrap break-all opacity-70">{exampleResponse || defaultResponse}</pre>
       </div>
     </div>
