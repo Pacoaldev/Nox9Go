@@ -829,7 +829,32 @@ func (h *DashboardHandler) HandleGetConnectionModels(w http.ResponseWriter, r *h
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing connection id")
 		return
 	}
+	// A noAuth provider (OpenCode Free) never stores a connection row, so the
+	// dashboard imports its catalogue by passing the provider id instead of a
+	// connection id. Resolve it through the registry before falling through to
+	// the connection lookup, which would 404 on a provider spelling.
+	if alias := providers.ResolveAlias(id); alias != "" {
+		id = alias
+	}
+	if cfg, ok := providers.KnownProviders[id]; ok && cfg.NoAuth {
+		h.writeNoAuthProviderModels(r.Context(), w, id)
+		return
+	}
 	h.writeConnectionModels(r.Context(), w, id)
+}
+
+// writeNoAuthProviderModels lists a NoAuth provider's catalogue with the
+// virtual credential its registry entry carries. It seeds a synthetic
+// connection in memory because writeConnectionModels is keyed by connection
+// id; nothing is stored, and the same provider-by-provider chain the dashboard
+// imports models with does the discovery, so the two paths cannot drift.
+func (h *DashboardHandler) writeNoAuthProviderModels(ctx context.Context, w http.ResponseWriter, providerID string) {
+	synthetic := &models.ProviderConnection{
+		ID:       "virtual:" + providerID,
+		Provider: providerID,
+		IsActive: 1,
+	}
+	h.writeConnectionModels(ctx, w, "", synthetic)
 }
 
 // writeConnectionModels is HandleGetConnectionModels with the connection id
@@ -842,12 +867,19 @@ func (h *DashboardHandler) HandleGetConnectionModels(w http.ResponseWriter, r *h
 // The context is passed in rather than taken from the request so a background
 // sweep can carry its own deadline; the request was only ever a context
 // carrier here.
-func (h *DashboardHandler) writeConnectionModels(ctx context.Context, w http.ResponseWriter, id string) {
-	conn, err := h.Repo.GetProviderConnectionByID(id)
-	if err != nil || conn == nil {
-		handlerutil.WriteJSONError(w, http.StatusNotFound, "connection not found")
-		return
+func (h *DashboardHandler) writeConnectionModels(ctx context.Context, w http.ResponseWriter, id string, preloaded ...*models.ProviderConnection) {
+	var c *models.ProviderConnection
+	if len(preloaded) > 0 && preloaded[0] != nil {
+		c = preloaded[0]
+	} else {
+		var err error
+		c, err = h.Repo.GetProviderConnectionByID(id)
+		if err != nil || c == nil {
+			handlerutil.WriteJSONError(w, http.StatusNotFound, "connection not found")
+			return
+		}
 	}
+	conn := c
 	var connData struct {
 		APIKey               string         `json:"apiKey"`
 		AccessToken          string         `json:"accessToken"`
@@ -1163,8 +1195,17 @@ func (h *DashboardHandler) writeConnectionModels(ctx context.Context, w http.Res
 			token = connData.AccessToken
 		}
 		if token == "" {
-			handlerutil.WriteJSONError(w, http.StatusUnauthorized, "no API key configured")
-			return
+			// A NoAuth provider never stores a credential: its registry entry
+			// carries the virtual one the routing path already uses. Refusing
+			// here (the old behaviour) made Import from /models impossible for
+			// OpenCode Free, whose catalogue answers without any credential.
+			if cfg, ok := providers.KnownProviders[strings.ToLower(conn.Provider)]; ok && cfg.NoAuth {
+				token = cfg.DefaultAPIKey
+			}
+			if token == "" {
+				handlerutil.WriteJSONError(w, http.StatusUnauthorized, "no API key configured")
+				return
+			}
 		}
 		headers := map[string]string{"Authorization": "Bearer " + token}
 		for k, v := range providers.ModelsListHeaders(conn.Provider) {

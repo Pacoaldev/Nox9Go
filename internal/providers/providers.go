@@ -171,6 +171,13 @@ var modelsListURL = map[string]string{
 	"nous":        "https://inference-api.nousresearch.com/v1/models",
 	"opencode-go": "https://opencode.ai/zen/go/v1/models",
 	"ocg":         "https://opencode.ai/zen/go/v1/models",
+	// The free tier's catalogue answers with no credential at all (200, 117
+	// models). opencode is NoAuth, so the dashboard never stores a connection
+	// for it and Import from /models needs this entry plus the virtual
+	// credential writeConnectionModels falls back to — without it the free
+	// provider could not import a single model from its own /models.
+	"opencode": "https://opencode.ai/zen/v1/models",
+	"oc":       "https://opencode.ai/zen/v1/models",
 	// Command Code publishes its whole Provider API catalogue on the standard
 	// OpenAI /v1/models shape, keyless: every id it sells, the free tiers
 	// included (reflection/beam:free, stealth/glyph-cluster:free,

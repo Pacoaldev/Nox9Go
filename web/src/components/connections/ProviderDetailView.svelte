@@ -2480,13 +2480,17 @@
   async function handleImportLiveCatalogModels(freeOnly = false) {
     if (isImportingLiveCatalogModels) return
     const active = providerConnections.find((c) => c.isActive !== 0)
-    if (!active) {
+    // A noAuth provider (OpenCode Free) never stores a connection row: its
+    // registry entry carries the credential, so the backend accepts the
+    // provider id itself and lists the catalogue. Asking for an active
+    // connection there made Import from /models permanently impossible.
+    if (!active && !isNoAuth) {
       alert('Add an active connection first to fetch models.')
       return
     }
     isImportingLiveCatalogModels = true
     try {
-      const res = await api.getConnectionModels(active.id)
+      const res = await api.getConnectionModels(active ? active.id : providerId)
       const models = res.models || []
       if (models.length === 0) {
         alert('No models returned from /models.')
@@ -2642,7 +2646,10 @@
     // Captured up front: a provider switch mid-fetch invalidates the response.
     const pid = providerId
     const active = providerConnections.find((c) => c.isActive !== 0)
-    if (!active) {
+    // A noAuth provider (OpenCode Free) never stores a connection row: its
+    // registry entry carries the credential, so the backend accepts the
+    // provider id itself and lists the catalogue.
+    if (!active && !isNoAuth) {
       alert('Add an active connection first to fetch models.')
       return
     }
@@ -2650,7 +2657,7 @@
     latestError = null
     latestModels = []
     try {
-      const res = await api.getConnectionModels(active.id)
+      const res = await api.getConnectionModels(active ? active.id : providerId)
       if (pid !== providerId) return
       const known = new Set<string>([
         ...builtInModels.map((m) => m.id),

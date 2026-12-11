@@ -1697,7 +1697,12 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(patch),
     }),
-  /** List models from a connection's upstream (compatible nodes; upstream GET /api/providers/[id]/models). */
+  /**
+   * List models from a connection's upstream (compatible nodes; upstream GET /api/providers/[id]/models).
+   * A provider id instead of a connection id is accepted for noAuth providers:
+   * OpenCode Free never stores a connection row, so the backend resolves the
+   * virtual credential from the registry and lists the provider catalogue.
+   */
   getConnectionModels: (connectionId: string) =>
     request<{ provider: string; connectionId: string; models: Array<{ id?: string; name?: string; model?: string } | string> }>(
       `/api/providers/${encodeURIComponent(connectionId)}/models`,
