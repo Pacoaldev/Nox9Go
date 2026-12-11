@@ -43,7 +43,7 @@ func zenBaseURL(cfg *providers.ProviderConfig, cleanModel string) string {
 	if _, isRelay := cfg.StaticHeaders["x-relay-target"]; isRelay {
 		return strings.TrimRight(cfg.BaseURL, "/")
 	}
-	if isOpencodeFreeModel(cleanModel) {
+	if isOpencodeFreeModel("opencode-zen", cleanModel) {
 		return opencodeInferenceBase(cfg.BaseURL)
 	}
 	base := strings.TrimRight(cfg.BaseURL, "/")
@@ -225,7 +225,7 @@ func zenHeaders(cfg *providers.ProviderConfig, session string, stream bool, free
 // the relay pointed at the endpoint the model actually lives on.
 func zenRelayPath(cfg *providers.ProviderConfig, cleanModel, lanePath string) string {
 	prefix := "/zen/v1"
-	if isOpencodeFreeModel(cleanModel) {
+	if isOpencodeFreeModel("opencode-zen", cleanModel) {
 		// Free-tier models live behind the v2 inference gate, so their lane
 		// carries the /inference/v1 prefix instead of /zen/v1.
 		prefix = "/inference/v1"
@@ -267,7 +267,7 @@ func forwardZenChat(w http.ResponseWriter, req *Request, cleanModel, sourceForma
 	// Keyed /zen/v1 requests for free-tier ids 403 ("free tier can only be
 	// used from within OpenCode"), so those travel exactly like free-executor
 	// requests: v2 fingerprint, inference endpoint, public credentials.
-	free := isOpencodeFreeModel(cleanModel)
+	free := isOpencodeFreeModel("opencode-zen", cleanModel)
 	var zenToolNameMap map[string]string
 	if free {
 		body, zenToolNameMap = translator.ConcealOpenCodeV2FingerprintTools(body, false, isOpenCodeAutoToolChoiceModel(cleanModel))
@@ -345,7 +345,7 @@ func forwardZenResponses(w http.ResponseWriter, req *Request, cleanModel, source
 	}
 	// Same free-tier rule as the chat lane above: v2 fingerprint and public
 	// credentials behind the inference gate, quartet cloaking otherwise.
-	free := isOpencodeFreeModel(cleanModel)
+	free := isOpencodeFreeModel("opencode-zen", cleanModel)
 	var toolNameMap map[string]string
 	if free {
 		body, toolNameMap = translator.ConcealOpenCodeV2FingerprintTools(body, true, isOpenCodeAutoToolChoiceModel(cleanModel))
@@ -413,7 +413,7 @@ func forwardZenMessages(w http.ResponseWriter, req *Request, cleanModel string, 
 	default:
 		body = EnsureClaudeMessagesFor(body, "opencode-zen", cleanModel)
 	}
-	free := isOpencodeFreeModel(cleanModel)
+	free := isOpencodeFreeModel("opencode-zen", cleanModel)
 	body, toolNameMap := zenShapedBody(body, cleanModel, free)
 	req.Ctx = translator.WithToolNameMap(req.Ctx, toolNameMap)
 	w = NewToolNameRestoringWriter(w, toolNameMap)

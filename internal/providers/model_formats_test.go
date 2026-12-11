@@ -1,6 +1,9 @@
 package providers
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestGetModelFormats_OpenCodeZenLanes(t *testing.T) {
 	tests := []struct {
@@ -114,6 +117,13 @@ func TestIsOpencodeFreeTierModel(t *testing.T) {
 		{"uncataloged free model on unrelated provider", "openai", "longcat-2.5-preview-free", false},
 		{"curated free model on opencode-zen", "opencode-zen", "deepseek-v4-flash-free", true},
 		{"curated free model on opencode-go", "opencode-go", "space-bunny-free", true},
+		// A free-looking name inside the go catalogue is a Go-plan model: the
+		// subscription key serves it on /zen/go/v1, so it must not spend the
+		// anonymous daily allowance of the keyless gate. See
+		// TestOpencodeGoCatalogFreeNamesStayKeyed for every affected id.
+		{"go-plan model with a free-looking name on opencode-go", "opencode-go", "subq-savant-1.4-free", false},
+		{"go-plan model with a free-looking name on alias ocg", "ocg", "subq-savant-1.4-free", false},
+		{"go-plan model with a free-looking name stays keyed", "opencode-go", "hy4-flash-free", false},
 		{"non-free model on opencode", "opencode", "gpt-5", false},
 		{"non-free model on opencode-zen", "opencode-zen", "deepseek-v4-pro", false},
 		{"non-free model on antigravity", "antigravity", "claude-sonnet-4-6", false},
@@ -161,5 +171,30 @@ func TestGetModelFormats_OpenCodeGoLanes(t *testing.T) {
 				t.Errorf("expected %q among supported formats %v", tt.wantSupported, got.SupportedFormats)
 			}
 		})
+	}
+}
+
+// TestOpencodeGoCatalogFreeNamesStayKeyed drives the lane rule from the
+// catalogue instead of a list of names: any id the opencode-go catalogue
+// carries is served by the paid lane with the subscription key, whatever its
+// name suggests. Sending one to the keyless /inference/v1 gate spends the
+// anonymous daily allowance and answers "Free usage limit reached" even when
+// the account pays for Go — subq-savant-1.4-free is exactly that case (#413).
+func TestOpencodeGoCatalogFreeNamesStayKeyed(t *testing.T) {
+	tested := 0
+	for _, id := range ProviderModels["opencode-go"] {
+		if !strings.HasSuffix(id, "-free") {
+			continue
+		}
+		tested++
+		for _, provider := range []string{"opencode-go", "ocg"} {
+			if IsOpencodeFreeTierModel(provider, id) {
+				t.Errorf("IsOpencodeFreeTierModel(%q, %q) = true: %q is in the opencode-go "+
+					"catalogue, so the keyed lane serves it and the keyless gate must not", provider, id, id)
+			}
+		}
+	}
+	if tested == 0 {
+		t.Fatal("the opencode-go catalogue carries no free-looking id: the rule this test pins is gone")
 	}
 }

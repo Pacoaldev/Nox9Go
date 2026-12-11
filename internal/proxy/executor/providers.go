@@ -797,23 +797,23 @@ func isOpenCodeAutoToolChoiceModel(cleanModel string) bool {
 }
 
 // isOpencodeFreeModel reports whether a bare model id belongs to the OpenCode
-// free tier. Keyed zen requests for these ids answer 403 ("free tier can only
-// be used from within OpenCode"), so the zen lane forwards them to the
-// keyless /inference/v1 gate with public credentials. The source of truth is
-// the curated registry and -free suffix matching (providers.IsOpencodeFreeTierModel).
-func isOpencodeFreeModel(cleanModel string) bool {
+// free tier of that specific lane. Keyed zen requests for these ids answer 403
+// ("free tier can only be used from within OpenCode"), so such a lane forwards
+// them to the keyless /inference/v1 gate with public credentials. The source of
+// truth is the curated registry and -free suffix matching
+// (providers.IsOpencodeFreeTierModel).
+//
+// The lane matters: it is the provider whose catalogue decides. Asking every
+// OpenCode provider would let a "-free" name that opencode-go sells as a
+// Go-plan model match the free lane's suffix rule and be sent to the keyless
+// gate, which is the defect that produced "Free usage limit reached" on a paid
+// account for subq-savant-1.4-free.
+func isOpencodeFreeModel(provider, cleanModel string) bool {
 	base := cleanModel
 	if parenIdx := strings.IndexByte(base, '('); parenIdx != -1 {
 		base = base[:parenIdx]
 	}
-	// IsOpencodeFreeTierModel handles catalog membership and -free suffix rules,
-	// keeping resolution consistent across all three lanes (free, zen, go).
-	for _, provider := range []string{"opencode", "opencode-zen", "opencode-go"} {
-		if providers.IsOpencodeFreeTierModel(provider, base) {
-			return true
-		}
-	}
-	return false
+	return providers.IsOpencodeFreeTierModel(provider, base)
 }
 
 var opencodeGoMessagesModels = map[string]bool{
@@ -1684,7 +1684,7 @@ func ForwardOpencodeGo(w http.ResponseWriter, req *Request) error {
 
 	// Free-tier ids 403 on the keyed go lane just like on zen, so they take
 	// the keyless inference gate with public credentials (see zen).
-	if isOpencodeFreeModel(cleanModel) {
+	if isOpencodeFreeModel("opencode-go", cleanModel) {
 		return forwardOpencodeGoFree(w, req, cleanModel)
 	}
 

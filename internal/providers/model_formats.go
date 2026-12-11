@@ -295,6 +295,14 @@ var openCodeFreeTierModels = map[string]bool{
 // on one of the OpenCode providers (opencode, opencode-zen, opencode-go),
 // allowing newly released or uncataloged free models (e.g. longcat-2.5-preview-free)
 // to automatically route to the keyless /inference/v1 gate.
+//
+// The opencode-go catalogue outranks the name: an id it carries is a Go-plan
+// model, served on /zen/go/v1 with the subscription key, and paying for Go is
+// what makes it free (subq-savant-1.4-free answers 200 there with
+// billing_source "go"). Routing one of those to the keyless gate spends the
+// anonymous daily allowance and answers "Free usage limit reached" on an
+// account that already pays. space-bunny-free is not catalogued, so its
+// documented keyed 403 keeps it on the keyless gate.
 func IsOpencodeFreeTierModel(provider, baseModelID string) bool {
 	isFree := openCodeFreeTierModels[baseModelID] || strings.HasSuffix(baseModelID, "-free")
 	if !isFree {
@@ -302,14 +310,32 @@ func IsOpencodeFreeTierModel(provider, baseModelID string) bool {
 	}
 	switch provider {
 	case "opencode", "opencode-zen", "opencode-go", "oc", "ocz", "ocg":
-		if strings.HasSuffix(baseModelID, "-free") {
-			return true
-		}
 	default:
 		return false
 	}
+	if isOpencodeGoCatalogModel(provider, baseModelID) {
+		return false
+	}
+	if strings.HasSuffix(baseModelID, "-free") {
+		return true
+	}
 	models := ProviderModels[provider]
 	for _, m := range models {
+		if m == baseModelID {
+			return true
+		}
+	}
+	return false
+}
+
+// isOpencodeGoCatalogModel reports whether the go catalogue lists this id. The
+// go lane serves those with the subscription key; the zen and free lanes keep
+// their own rules, so membership is only consulted for the two go spellings.
+func isOpencodeGoCatalogModel(provider, baseModelID string) bool {
+	if provider != "opencode-go" && provider != "ocg" {
+		return false
+	}
+	for _, m := range ProviderModels["opencode-go"] {
 		if m == baseModelID {
 			return true
 		}

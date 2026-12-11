@@ -670,26 +670,29 @@ func TestIsOpencodeGoResponsesModel(t *testing.T) {
 
 func TestIsOpencodeFreeModel(t *testing.T) {
 	tests := []struct {
-		model string
-		want  bool
+		provider string
+		model    string
+		want     bool
 	}{
-		{"big-pickle", false},
-		{"big-pickle(high)", false},
-		{"longcat-2.5-preview-free", true},
-		{"longcat-2.5-preview-free(thinking)", true},
-		{"deepseek-v4-flash-free", true},
-		{"muse-spark-1.3-contributor-free", true},
-		{"space-bunny-free", true},
-		{"jev-1.13-free", true},
-		{"deepseek-v4-pro", false},
-		{"grok-4.6", false},
-		{"gpt-5.6-luna", false},
-		{"", false},
+		{"opencode-zen", "big-pickle", false},
+		{"opencode-zen", "big-pickle(high)", false},
+		{"opencode-zen", "longcat-2.5-preview-free", true},
+		{"opencode-zen", "longcat-2.5-preview-free(thinking)", true},
+		{"opencode-zen", "deepseek-v4-flash-free", true},
+		{"opencode-zen", "muse-spark-1.3-contributor-free", true},
+		{"opencode-go", "space-bunny-free", true},
+		{"opencode-zen", "jev-1.13-free", true},
+		{"opencode-zen", "deepseek-v4-pro", false},
+		{"opencode-zen", "grok-4.6", false},
+		{"opencode-go", "gpt-5.6-luna", false},
+		// Catalogued on the go lane, so the subscription key serves it.
+		{"opencode-go", "subq-savant-1.4-free", false},
+		{"opencode-zen", "", false},
 	}
 	for _, tt := range tests {
-		t.Run(tt.model, func(t *testing.T) {
-			if got := isOpencodeFreeModel(tt.model); got != tt.want {
-				t.Errorf("isOpencodeFreeModel(%q) = %v, want %v", tt.model, got, tt.want)
+		t.Run(tt.provider+"/"+tt.model, func(t *testing.T) {
+			if got := isOpencodeFreeModel(tt.provider, tt.model); got != tt.want {
+				t.Errorf("isOpencodeFreeModel(%q, %q) = %v, want %v", tt.provider, tt.model, got, tt.want)
 			}
 		})
 	}
@@ -1147,5 +1150,42 @@ func TestForwardOpencode_DropsCallerToolChoiceNone(t *testing.T) {
 	}
 	if strings.Contains(sent, "tool_choice") {
 		t.Errorf("tool_choice none reached the gate: %s", sent)
+	}
+}
+
+// A free-looking name in the Go catalogue is a Go-plan model. Upstream answers
+// it on /zen/go/v1 with the subscription key (200, billing_source "go"), so the
+// executor must keep the keyed lane: routing it to the keyless inference gate
+// spends the anonymous daily allowance and surfaces "Free usage limit reached"
+// on an account that pays for Go.
+func TestForwardOpencodeGo_GoPlanFreeNamedModelKeepsKeyedLane(t *testing.T) {
+	var path, auth, ua string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, auth, ua = r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("User-Agent")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"id":"chatcmpl-1","choices":[{"message":{"content":"hello"}}]}`))
+	}))
+	defer srv.Close()
+
+	rec := httptest.NewRecorder()
+	req := &Request{
+		Client:   srv.Client(),
+		Config:   &providers.ProviderConfig{BaseURL: srv.URL},
+		APIKey:   "secret-go-key",
+		Body:     []byte(`{"model":"subq-savant-1.4-free","messages":[{"role":"user","content":"hi"}]}`),
+		IsStream: false,
+	}
+	if err := ForwardOpencodeGo(rec, req); err != nil {
+		t.Fatalf("ForwardOpencodeGo failed: %v", err)
+	}
+	if strings.Contains(path, "/inference/v1") {
+		t.Errorf("expected the keyed go lane, got the keyless inference gate: %s", path)
+	}
+	if auth != "Bearer secret-go-key" {
+		t.Errorf("expected the subscription key, got %q", auth)
+	}
+	if ua != proxy.DefaultOpenCodeV1UA {
+		t.Errorf("expected the paid-lane User-Agent %s, got %s", proxy.DefaultOpenCodeV1UA, ua)
 	}
 }
