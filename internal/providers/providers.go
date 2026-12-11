@@ -654,6 +654,11 @@ var KnownProviders = map[string]ProviderConfig{
 		BaseURL:    "https://api.nanobananaapi.ai/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
+		// Async image API (submit + poll record-info); upstream imageConfig.baseUrl
+		// (open-sse/providers/registry/nanobanana.js). The field is what makes the
+		// provider appear in GET /v1/models/image and on the dashboard's
+		// Text-to-Image page; the dedicated lane serves requests by model id.
+		ImageURL: "https://api.nanobananaapi.ai/api/v1/nanobanana/generate",
 	},
 	"opencode-go": {
 		BaseURL:    "https://opencode.ai/zen/go/v1/chat/completions",
@@ -1064,7 +1069,11 @@ var KnownProviders = map[string]ProviderConfig{
 		BaseURL:    "https://api-inference.huggingface.co/models",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
-		ImageURL:   "https://api-inference.huggingface.co/models",
+		// The legacy api-inference host is gone (DNS ENOTFOUND); image traffic
+		// rides the Inference Providers router (upstream imageConfig.baseUrl,
+		// open-sse/providers/registry/huggingface.js). BaseURL above is left for
+		// the generic chat/stt fallback paths that still read it.
+		ImageURL: "https://router.huggingface.co",
 	},
 	"inworld": {
 		BaseURL:    "https://api.inworld.ai/tts/v1/voice",
