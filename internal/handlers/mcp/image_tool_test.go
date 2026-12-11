@@ -305,8 +305,11 @@ func TestGenerateImageToolErrors(t *testing.T) {
 			wantNoCalls: true,
 		},
 		{
+			// deepseek is a chat provider with nothing in the image catalogue;
+			// openai used to stand here because it had no image lane either. It
+			// has one now (see TestGenerateImageReachesOpenAIShapedProviders).
 			name:        "no connection with an image executor",
-			providers:   []struct{ id, provider string }{{"conn-oa", "openai"}},
+			providers:   []struct{ id, provider string }{{"conn-ds", "deepseek"}},
 			arguments:   `{"prompt":"a lighthouse"}`,
 			wantText:    "no active connection",
 			wantNoCalls: true,
@@ -460,4 +463,171 @@ func TestGenerateImageReportsJPEGEndToEnd(t *testing.T) {
 		return
 	}
 	t.Fatalf("result carries no image block: %+v", res.Content)
+}
+
+// TestGenerateImageReachesOpenAIShapedProviders is the widening in S3: these
+// providers answer /v1/images/generations through the shared OpenAI-shaped
+// adapter, so a connection for one of them must produce a candidate even when
+// the gateway has no dedicated-executor connection at all. Before the change
+// the tool built its candidate list from the four dedicated providers only and
+// answered "no active connection" for every case here.
+func TestGenerateImageReachesOpenAIShapedProviders(t *testing.T) {
+	tests := []struct {
+		name     string
+		provider string
+		want     string
+	}{
+		{name: "openai", provider: "openai", want: "openai/gpt-image-2.5"},
+		{name: "openai alias", provider: "oa", want: "oa/gpt-image-2.5"},
+		{name: "minimax", provider: "minimax", want: "minimax/minimax-image-01"},
+		{name: "openrouter", provider: "openrouter", want: "openrouter/openai/dall-e-3"},
+		{name: "recraft", provider: "recraft", want: "recraft/recraftv3"},
+		{name: "xai", provider: "xai", want: "xai/grok-2-image-1212"},
+		// sensenova declares no image kind in the generated catalogue; its
+		// image models are declared through the capability overlay, and the
+		// live gateway answers 200 for exactly this one (S4).
+		{name: "sensenova", provider: "sensenova", want: "sensenova/sensenova-u1.5-lite"},
+		{name: "sensenova alias", provider: "sn", want: "sn/sensenova-u1.5-lite"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newTestRepo(t)
+			seedConnection(t, repo, "conn-one", tt.provider)
+			lane := &fakeImageLane{answers: []laneAnswer{{Status: http.StatusOK, Body: `{"data":[{"b64_json":"iVBORw0KGgo="}]}`}}}
+			h := NewHandler(repo, nil, lane)
+
+			res := callToolResult(t, h, "generate_image", `{"prompt":"a red cube"}`)
+			if res.IsError {
+				t.Fatalf("result is a tool error: %+v", res.Content)
+			}
+			if len(lane.calls) != 1 {
+				t.Fatalf("lane saw %d calls, want 1: %+v", len(lane.calls), lane.calls)
+			}
+			if got := lane.calls[0].Body["model"]; got != tt.want {
+				t.Errorf("request model = %v, want %v (%s)", got, tt.want, lane.calls[0].Raw)
+			}
+			if got := lane.calls[0].ConnectionID; got != "conn-one" {
+				t.Errorf("x-connection-id = %q, want conn-one", got)
+			}
+			for _, block := range res.Content {
+				if block.Type == "image" {
+					return
+				}
+			}
+			t.Fatalf("result carries no image block: %+v", res.Content)
+		})
+	}
+}
+
+// TestGenerateImageNoCandidateMessageNamesConnectableProviders pins the
+// operator-facing half of S3: the refusal must name the providers that would
+// actually give the tool a candidate, and must not name one that would not.
+// replicate is named nowhere on purpose: the registry carries no catalogue
+// model for it, so connecting replicate leaves the tool exactly where it was.
+func TestGenerateImageNoCandidateMessageNamesConnectableProviders(t *testing.T) {
+	repo := newTestRepo(t)
+	seedConnection(t, repo, "conn-ds", "deepseek")
+	lane := &fakeImageLane{}
+	h := NewHandler(repo, nil, lane)
+
+	res := callToolResult(t, h, "generate_image", `{"prompt":"a lighthouse"}`)
+	if !res.IsError {
+		t.Fatalf("result = %+v, want a tool-level error", res)
+	}
+	msg := res.Content[0].Text
+	for _, want := range []string{
+		"antigravity", "codex", "cloudflare-ai",
+		"openai", "minimax", "openrouter", "recraft", "xai", "sensenova",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error message %q is missing %q", msg, want)
+		}
+	}
+	if strings.Contains(msg, "replicate") {
+		t.Errorf("error message %q names replicate, which has no catalogue image model and so cannot produce a candidate", msg)
+	}
+	if len(lane.calls) != 0 {
+		t.Errorf("lane saw %d calls, want none: %+v", len(lane.calls), lane.calls)
+	}
+}
+
+// TestGenerateImageFallbackLaneSurvivesFailingDedicatedProviders is the live
+// failure in S4: one provider's accounts used to fill the whole candidate
+// budget, so an active, working OpenAI-shaped connection was never reached.
+// The dedicated lane still goes first, but it takes one candidate per provider
+// and cannot spend the fallback lane's share.
+func TestGenerateImageFallbackLaneSurvivesFailingDedicatedProviders(t *testing.T) {
+	repo := newTestRepo(t)
+	seedConnection(t, repo, "conn-ag", "antigravity")
+	seedConnection(t, repo, "conn-cx", "codex")
+	seedConnection(t, repo, "conn-cf-a", "cloudflare-ai")
+	seedConnection(t, repo, "conn-cf-b", "cloudflare-ai")
+	seedConnection(t, repo, "conn-cf-c", "cloudflare-ai")
+	seedConnection(t, repo, "conn-sn", "sensenova")
+	lane := &fakeImageLane{answers: []laneAnswer{
+		{Status: http.StatusBadGateway, Body: `{"error":{"message":"antigravity down"}}`},
+		{Status: http.StatusBadGateway, Body: `{"error":{"message":"codex down"}}`},
+		{Status: http.StatusBadGateway, Body: `{"error":{"message":"cloudflare down"}}`},
+		{Status: http.StatusOK, Body: `{"data":[{"b64_json":"c2Vuc2Vub3Zh"}]}`},
+	}}
+	h := NewHandler(repo, nil, lane)
+
+	res := callToolResult(t, h, "generate_image", `{"prompt":"a red cube"}`)
+	if res.IsError {
+		t.Fatalf("result is a tool error after reaching the fallback lane: %+v", res.Content)
+	}
+
+	wantConnections := []string{"conn-ag", "conn-cx", "conn-cf-a", "conn-sn"}
+	if len(lane.calls) != len(wantConnections) {
+		t.Fatalf("lane saw %d calls, want %d: %+v", len(lane.calls), len(wantConnections), callsConnections(lane.calls))
+	}
+	for i, want := range wantConnections {
+		if got := lane.calls[i].ConnectionID; got != want {
+			t.Errorf("candidate %d used connection %q, want %q (%v)", i, got, want, callsConnections(lane.calls))
+		}
+	}
+	if got := lane.calls[3].Body["model"]; got != "sensenova/sensenova-u1.5-lite" {
+		t.Errorf("fallback model = %v, want sensenova/sensenova-u1.5-lite", got)
+	}
+	found := false
+	for _, block := range res.Content {
+		if block.Type == "image" && block.Data == "c2Vuc2Vub3Zh" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("result does not carry the fallback payload: %+v", res.Content)
+	}
+}
+
+// TestGenerateImagePrefersDedicatedLane pins that widening the set did not make
+// the generic lane win: a working dedicated connection is still asked first.
+func TestGenerateImagePrefersDedicatedLane(t *testing.T) {
+	repo := newTestRepo(t)
+	seedConnection(t, repo, "conn-ag", "antigravity")
+	seedConnection(t, repo, "conn-sn", "sensenova")
+	lane := &fakeImageLane{answers: []laneAnswer{{Status: http.StatusOK, Body: `{"data":[{"b64_json":"iVBORw0KGgo="}]}`}}}
+	h := NewHandler(repo, nil, lane)
+
+	res := callToolResult(t, h, "generate_image", `{"prompt":"a red cube"}`)
+	if res.IsError {
+		t.Fatalf("result is a tool error: %+v", res.Content)
+	}
+	if len(lane.calls) != 1 {
+		t.Fatalf("lane saw %d calls, want 1 (the dedicated candidate answers): %v", len(lane.calls), callsConnections(lane.calls))
+	}
+	if got := lane.calls[0].ConnectionID; got != "conn-ag" {
+		t.Errorf("first candidate used connection %q, want conn-ag", got)
+	}
+}
+
+// callsConnections lists the connection ids a fake lane was asked for, so a
+// failure prints the order the tool actually chose.
+func callsConnections(calls []laneCall) []string {
+	out := make([]string, 0, len(calls))
+	for _, call := range calls {
+		out = append(out, call.ConnectionID)
+	}
+	return out
 }

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"sort"
 	"strings"
 
 	"nox9go/proxy/internal/providers"
@@ -23,24 +22,36 @@ type ImageLane interface {
 	HandleImages(w http.ResponseWriter, r *http.Request)
 }
 
-// imageProviders is the preference order of the providers that have a
-// dedicated image executor (internal/handlers/media: antigravity, codex,
-// cloudflare-ai, replicate), aliases included. Anything else answers image
-// requests only through the generic forwarder, which an image model with no
-// upstream OpenAI-compatible route cannot serve.
-var imageProviders = []string{"antigravity", "ag", "codex", "cx", "cloudflare-ai", "cf", "replicate"}
+// dedicatedImageProviders is the preference order of the providers that have a
+// dedicated image executor and a catalogued image model
+// (internal/handlers/media: antigravity, codex, cloudflare-ai, replicate),
+// aliases included.
+var dedicatedImageProviders = []string{"antigravity", "ag", "codex", "cx", "cloudflare-ai", "cf", "replicate"}
 
-// maxImageCandidates bounds one tool call. A gateway with ten usable accounts
-// must not turn a single MCP request into ten upstream image jobs, each of
-// which is billed.
-const maxImageCandidates = 3
+// openAIShapedImageProviders is the preference order of the providers that
+// answer /v1/images/generations through the shared OpenAI-compatible adapter
+// (upstream open-sse/handlers/imageProviders builds one adapter for exactly
+// these), aliases included. It is a separate list from the dedicated one
+// because not every provider carrying a registry ImageURL speaks that protocol:
+// stability-ai, black-forest-labs, fal-ai, sdwebui, comfyui, huggingface and
+// runwayml take their own request shapes and must not become candidates.
+var openAIShapedImageProviders = []string{"openai", "oa", "minimax", "mm", "openrouter", "or", "recraft", "vercel-ai-gateway", "vercel", "xai", "sensenova", "sn"}
+
+// imageProviders flattens the lanes in the order the tool tries them: the
+// dedicated executors first, the OpenAI-shaped forwarder behind them.
+var imageProviders = append(append([]string{}, dedicatedImageProviders...), openAIShapedImageProviders...)
+
+// maxImageCandidatesPerLane bounds one tool call per lane. The bound is per
+// lane, not per call: a lane whose accounts all fail must not spend the whole
+// budget before the other lane is reached, and one provider's accounts must not
+// either (see imageCandidates).
+const maxImageCandidatesPerLane = 3
 
 // imageCandidate is one provider/model/account the tool may ask for an image.
 type imageCandidate struct {
 	Provider     string
 	Model        string
 	ConnectionID string
-	rank         int
 }
 
 // imageTool declares generate_image: the only tool that spends a provider's
@@ -48,7 +59,7 @@ type imageCandidate struct {
 func imageTool() Tool {
 	return Tool{
 		Name:        "generate_image",
-		Description: "Generate an image from a text prompt using one of the gateway's active image-capable provider connections (antigravity, codex, cloudflare-ai, replicate). Falls through to the next capable connection when one fails. This spends the provider's own quota.",
+		Description: "Generate an image from a text prompt using one of the gateway's active image-capable provider connections. Dedicated executors are tried first (antigravity, codex, cloudflare-ai, replicate), then the providers that answer the OpenAI-shaped images endpoint (openai, minimax, openrouter, recraft, vercel-ai-gateway, xai, sensenova). Falls through to the next capable provider when one fails. This spends the provider's own quota.",
 		InputSchema: map[string]any{
 			"type":     "object",
 			"required": []string{"prompt"},
@@ -85,12 +96,9 @@ func (h *Handler) generateImage(args map[string]any) CallToolResult {
 			return errorResult(fmt.Sprintf("failed to read connections: %v", err))
 		}
 		if len(resolved) == 0 {
-			return errorResult("no active connection can generate an image; connect one of antigravity, codex, cloudflare-ai or replicate")
+			return errorResult("no active connection can generate an image; connect one of " + imageProviderAdvice())
 		}
 		candidates = resolved
-	}
-	if len(candidates) > maxImageCandidates {
-		candidates = candidates[:maxImageCandidates]
 	}
 
 	var lastErr error
@@ -104,55 +112,100 @@ func (h *Handler) generateImage(args map[string]any) CallToolResult {
 	return errorResult(fmt.Sprintf("every image candidate failed; last error: %v", lastErr))
 }
 
-// imageCandidates lists the active connections with a dedicated image executor,
-// ordered by provider preference and then connection id, one candidate each.
+// imageCandidates lists the active connections that can answer an image
+// request, one candidate per provider, ordered by provider preference: the
+// dedicated lane first, then the OpenAI-shaped one, each bounded by
+// maxImageCandidatesPerLane.
+//
+// One candidate per provider, not per connection: a provider with several
+// accounts is the lane's own account-rotation problem, and taking one candidate
+// each is what keeps one provider's accounts from filling the budget while an
+// active, working provider is never asked. That was the live failure behind the
+// widening: four cloudflare-ai accounts spent the whole candidate list.
 func (h *Handler) imageCandidates() ([]imageCandidate, error) {
 	conns, err := h.repo.GetProviderConnections("", true)
 	if err != nil {
 		return nil, err
 	}
 
-	rank := make(map[string]int, len(imageProviders))
-	for i, provider := range imageProviders {
-		rank[provider] = i
-	}
-
-	seen := map[string]struct{}{}
-	out := make([]imageCandidate, 0, len(conns))
+	// The connection each provider answers from: the lowest id, so the pick is
+	// deterministic whatever order the repository returns rows in.
+	byProvider := make(map[string]string, len(conns))
 	for _, conn := range conns {
 		if conn == nil {
 			continue
 		}
-		providerRank, ok := rank[conn.Provider]
-		if !ok {
-			continue
+		if id, ok := byProvider[conn.Provider]; !ok || conn.ID < id {
+			byProvider[conn.Provider] = conn.ID
 		}
-		model := firstImageModel(conn.Provider)
-		if model == "" {
-			continue
-		}
-		key := conn.ID + "|" + model
-		if _, dup := seen[key]; dup {
-			continue
-		}
-		seen[key] = struct{}{}
-		out = append(out, imageCandidate{Provider: conn.Provider, Model: model, ConnectionID: conn.ID, rank: providerRank})
 	}
 
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].rank != out[j].rank {
-			return out[i].rank < out[j].rank
-		}
-		return out[i].ConnectionID < out[j].ConnectionID
-	})
+	out := make([]imageCandidate, 0, len(imageProviders))
+	out = append(out, laneCandidates(dedicatedImageProviders, byProvider)...)
+	out = append(out, laneCandidates(openAIShapedImageProviders, byProvider)...)
 	return out, nil
 }
 
-// firstImageModel returns the provider's first catalog model declared as an
-// image model, or "" when the catalog lists none.
+// laneCandidates returns at most maxImageCandidatesPerLane candidates for one
+// lane, in the lane's own preference order.
+func laneCandidates(lane []string, byProvider map[string]string) []imageCandidate {
+	out := make([]imageCandidate, 0, maxImageCandidatesPerLane)
+	for _, provider := range lane {
+		if len(out) == maxImageCandidatesPerLane {
+			break
+		}
+		connectionID, connected := byProvider[provider]
+		if !connected {
+			continue
+		}
+		model := firstImageModel(provider)
+		if model == "" {
+			continue
+		}
+		out = append(out, imageCandidate{Provider: provider, Model: model, ConnectionID: connectionID})
+	}
+	return out
+}
+
+// imageProviderAdvice names what an operator can connect to make this tool
+// work, in the tool's own preference order. It only names a provider the catalog
+// can resolve an image model for, because that is the condition a provider has
+// to meet to become a candidate at all: naming replicate (no catalogue image
+// model) would send the operator to a connection that changes nothing.
+func imageProviderAdvice() string {
+	names := make([]string, 0, len(imageProviders))
+	for _, provider := range imageProviders {
+		if _, isAlias := providers.ProviderAliasMap[provider]; isAlias {
+			continue
+		}
+		if firstImageModel(provider) == "" {
+			continue
+		}
+		names = append(names, provider)
+	}
+	if len(names) <= 1 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+}
+
+// firstImageModel returns the provider's first model declared as an image
+// model, or "" when nothing in its catalogue is one. The generated catalogue's
+// kind is authoritative; the capability overlay is the fallback for a provider
+// whose image models carry no kind there (sensenova declares ImageOutput on
+// sensenova-u1.5-lite/fast and answers 200 for them). Provider lookup goes
+// through GetProviderModels so a connection stored under an alias ("sn", "oa")
+// resolves the same catalogue as its canonical id.
 func firstImageModel(provider string) string {
-	for _, model := range providers.ProviderModels[provider] {
-		if providers.GetProviderModelKind(provider, model) == "image" {
+	canonical := providers.ResolveAlias(provider)
+	models := providers.GetProviderModels(canonical)
+	for _, model := range models {
+		if providers.GetProviderModelKind(canonical, model) == "image" {
+			return model
+		}
+	}
+	for _, model := range models {
+		if providers.GetCapabilitiesForModel(canonical, model).ImageOutput {
 			return model
 		}
 	}
