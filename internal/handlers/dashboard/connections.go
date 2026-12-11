@@ -427,6 +427,14 @@ func (h *DashboardHandler) HandleCreateConnection(w http.ResponseWriter, r *http
 	if apiKey != "" {
 		dataMap["apiKey"] = apiKey
 	}
+	// A keyed provider stored without a key is a row that can never answer, and
+	// the failure surfaced much later as "no API key found" from every request.
+	// The dashboard's media page sent the field under the wrong name and lost it
+	// silently; refusing the create is what makes that impossible to repeat.
+	if req.AuthType == "apikey" && apiKey == "" {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "apiKey is required for an apikey connection")
+		return
+	}
 	if len(req.ProviderSpecificData) > 0 {
 		dataMap["providerSpecificData"] = req.ProviderSpecificData
 	}

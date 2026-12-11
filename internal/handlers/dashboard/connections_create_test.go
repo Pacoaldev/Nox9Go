@@ -5,6 +5,7 @@ import (
 	json "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -134,5 +135,27 @@ func TestHandleCreateConnection_RequiresProvider(t *testing.T) {
 	rec := postConnection(t, router, `{"name":"No provider","apiKey":"k"}`)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", rec.Code)
+	}
+}
+
+// The dashboard's media page sent the key under the wrong field name and the
+// server stored the row with an empty data blob: every request then answered
+// "no API key found" long after the operator thought the key was saved.
+func TestHandleCreateConnection_RefusesAPIKeyConnectionWithoutKey(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	router := setupTestRouter(repo)
+
+	rec := postConnection(t, router, `{"provider":"nanobanana","authType":"apikey","name":"Personal"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "apiKey is required") {
+		t.Errorf("body does not name the missing field: %s", rec.Body.String())
+	}
+	if conns, err := repo.GetProviderConnections("nanobanana", true); err != nil {
+		t.Fatalf("read connections: %v", err)
+	} else if len(conns) != 0 {
+		t.Fatalf("a keyless connection was stored anyway: %d rows", len(conns))
 	}
 }
