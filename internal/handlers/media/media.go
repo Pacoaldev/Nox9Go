@@ -826,6 +826,26 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 					continue
 				}
 			}
+			// NanoBanana runs an async submit + poll job, not an OpenAI-shaped
+			// image call, so it cannot go through the generic forwarder.
+			if isImageEndpoint(endpoint) && isNanobananaModel(subInfo.Provider) {
+				if err := h.handleNanobananaImage(w, r, body, subInfo); err == nil {
+					return
+				} else {
+					lastErr = err.Error()
+					continue
+				}
+			}
+			// HuggingFace speaks the Inference Providers router contract (fal-ai
+			// JSON), not the OpenAI images shape.
+			if isImageEndpoint(endpoint) && isHuggingfaceModel(subInfo.Provider) {
+				if err := h.handleHuggingfaceImage(w, r, body, subInfo); err == nil {
+					return
+				} else {
+					lastErr = err.Error()
+					continue
+				}
+			}
 			if (endpoint == "/v1/audio/transcriptions" || endpoint == "/audio/transcriptions") && (subInfo.Provider == "antigravity" || subInfo.Provider == "ag") {
 				if err := h.handleAntigravitySTT(w, r, body, subInfo); err == nil {
 					return
@@ -1014,6 +1034,22 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 		}
 		return
 	}
+	// NanoBanana runs an async submit + poll job, not an OpenAI-shaped image
+	// call, so it cannot go through the generic forwarder.
+	if isImageEndpoint(endpoint) && isNanobananaModel(modelInfo.Provider) {
+		if err := h.handleNanobananaImage(w, r, body, modelInfo); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusBadGateway, err.Error())
+		}
+		return
+	}
+	// HuggingFace speaks the Inference Providers router contract (fal-ai JSON),
+	// not the OpenAI images shape.
+	if isImageEndpoint(endpoint) && isHuggingfaceModel(modelInfo.Provider) {
+		if err := h.handleHuggingfaceImage(w, r, body, modelInfo); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusBadGateway, err.Error())
+		}
+		return
+	}
 
 	// ElevenLabs Scribe: the vendor rejects the generic OpenAI-compatible
 	// multipart body (model_id / language_code / xi-api-key).
@@ -1139,7 +1175,11 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 	log.Info("media", "forwarding to targetURL", "targetURL", targetURL, "method", method, "model", modelInfo.Model)
 	req, err := http.NewRequestWithContext(r.Context(), method, targetURL, bytes.NewReader(finalBody))
 	if err != nil {
+		// A connection host that cannot become a URL used to end the request
+		// here with nothing written, so the caller saw an empty 200 for a
+		// request that never left the gateway.
 		log.Error("media", "create request failed", "endpoint", endpoint, "error", err)
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, fmt.Sprintf("create request: %v", err))
 		return
 	}
 
