@@ -5,7 +5,12 @@ import "strings"
 // CodexAutoPingModel is the model used to auto-ping the Codex 5h reset window.
 const CodexAutoPingModel = "gpt-5.6-terra"
 
-// CodexImagesMainModel is the main model answering Codex tool-call image requests.
+// CodexImagesMainModel is the main model answering Codex tool-call image
+// requests. Kept on the gpt-5.6 family by an explicit pin
+// (codex_gpt55_drop_test.go); upstream now prefers "gpt-6-sol" here, and some
+// ChatGPT accounts reject the main model outright ("model is not supported when
+// using Codex with a ChatGPT account"), so the image lane retries the same
+// request once on "gpt-5.6-terra" (CODEX_IMAGES_FALLBACK_MAIN_MODEL upstream).
 const CodexImagesMainModel = "gpt-5.6-sol"
 
 // ProviderModels maps provider aliases/IDs to their supported models in NOX9GO.

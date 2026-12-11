@@ -501,3 +501,353 @@ func TestCodexImageBody_SuffixedModelCarriesNoTool(t *testing.T) {
 		t.Errorf("no tool model means no reasoning object: %v", payload)
 	}
 }
+
+// codexImagePlanGateUpstream rejects the first calls with the plan-gate body
+// and answers the rest with a stream, so a test can see the retry as well as
+// the absence of one.
+type codexImagePlanGateUpstream struct {
+	server *httptest.Server
+	bodies []map[string]any
+	reject int
+	status int
+	body   string
+}
+
+func newCodexImagePlanGateUpstream(t *testing.T, reject, status int, body string) *codexImagePlanGateUpstream {
+	t.Helper()
+	up := &codexImagePlanGateUpstream{reject: reject, status: status, body: body}
+	up.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var payload map[string]any
+		_ = json.Unmarshal(raw, &payload)
+		up.bodies = append(up.bodies, payload)
+		if len(up.bodies) <= up.reject {
+			w.WriteHeader(up.status)
+			_, _ = w.Write([]byte(up.body))
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(codexImageStream("aW1hZ2U=", `{"input_tokens":7,"output_tokens":3,"total_tokens":10}`)))
+	}))
+	t.Cleanup(up.server.Close)
+	return up
+}
+
+func (up *codexImagePlanGateUpstream) wire() providers.ProviderConfig {
+	return providers.ProviderConfig{
+		BaseURL:    up.server.URL + "/backend-api/codex/responses",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	}
+}
+
+const codexPlanGateBody = `{"detail":"The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account."}`
+
+// A ChatGPT plan that rejects the main model must not lose the turn: the same
+// request is retried once on the fallback main model, and the recovered attempt
+// bills and locks exactly like a first-try success.
+func TestHandleImages_Codex_PlanGateFallbackRetriesOnceOnTerra(t *testing.T) {
+	up := newCodexImagePlanGateUpstream(t, 1, http.StatusBadRequest, codexPlanGateBody)
+	overrideCodexProvider(t, up.wire())
+	handler, repo := newCodexImageHandler(t)
+
+	req := httptest.NewRequest("POST", "/v1/images/generations", strings.NewReader(`{"model":"codex/gpt-image-2.5","prompt":"a red fox","size":"1024x1024"}`))
+	rec := httptest.NewRecorder()
+
+	handler.HandleImages(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected the fallback retry to answer 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(up.bodies) != 2 {
+		t.Fatalf("expected exactly one retry, got %d upstream calls", len(up.bodies))
+	}
+	if got := up.bodies[0]["model"]; got != codexImagesMainModel {
+		t.Errorf("first call model = %v, want the main model %q", got, codexImagesMainModel)
+	}
+	if got := up.bodies[1]["model"]; got != "gpt-5.6-terra" {
+		t.Errorf("retry model = %v, want the fallback main model", got)
+	}
+	if up.bodies[0]["prompt_cache_key"] != up.bodies[1]["prompt_cache_key"] {
+		t.Errorf("the retry must reuse the request, got cache key %v then %v", up.bodies[0]["prompt_cache_key"], up.bodies[1]["prompt_cache_key"])
+	}
+	tools, _ := up.bodies[1]["tools"].([]any)
+	if len(tools) != 1 {
+		t.Fatalf("expected the image tool on the retry, got %v", up.bodies[1]["tools"])
+	}
+	if got := tools[0].(map[string]any)["model"]; got != "gpt-image-2.5" {
+		t.Errorf("retry tool model = %v, want the requested image model", got)
+	}
+
+	rows, err := repo.GetRecentUsageHistory(50)
+	if err != nil {
+		t.Fatalf("read usage history: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("expected exactly one usage row for the recovered turn, got %d: %+v", len(rows), rows)
+	}
+	conn, err := repo.GetProviderConnectionByID("conn-codex-img")
+	if err != nil || conn == nil {
+		t.Fatalf("read connection: %v", err)
+	}
+	if strings.Contains(conn.Data, "modelLock_") {
+		t.Errorf("a recovered attempt must not lock the account, got %s", conn.Data)
+	}
+}
+
+// Only the plan gate is rewritten: another rejection of the same status, the
+// same text on another status, a request that is not tool-hosted, and a retry
+// that is rejected again must all leave the single attempt the caller sees.
+func TestHandleImages_Codex_PlanGateFallbackOnlyForThePlanGate(t *testing.T) {
+	tests := []struct {
+		name      string
+		model     string
+		reject    int
+		status    int
+		body      string
+		wantCalls int
+	}{
+		{
+			name:      "another 400 is not retried",
+			model:     "codex/gpt-image-2.5",
+			reject:    1,
+			status:    http.StatusBadRequest,
+			body:      `{"detail":"invalid value for 'size'"}`,
+			wantCalls: 1,
+		},
+		{
+			name:      "the plan gate text on another status is not retried",
+			model:     "codex/gpt-image-2.5",
+			reject:    1,
+			status:    http.StatusInternalServerError,
+			body:      codexPlanGateBody,
+			wantCalls: 1,
+		},
+		{
+			name:      "a request that is not tool-hosted is not retried",
+			model:     "codex/gpt-5.6-sol-image",
+			reject:    1,
+			status:    http.StatusBadRequest,
+			body:      codexPlanGateBody,
+			wantCalls: 1,
+		},
+		{
+			name:      "a rejected retry stops at two calls",
+			model:     "codex/gpt-image-2.5",
+			reject:    2,
+			status:    http.StatusBadRequest,
+			body:      codexPlanGateBody,
+			wantCalls: 2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			up := newCodexImagePlanGateUpstream(t, tt.reject, tt.status, tt.body)
+			overrideCodexProvider(t, up.wire())
+			handler, repo := newCodexImageHandler(t)
+
+			req := httptest.NewRequest("POST", "/v1/images/generations", strings.NewReader(`{"model":"`+tt.model+`","prompt":"a red fox","size":"1024x1024"}`))
+			rec := httptest.NewRecorder()
+
+			handler.HandleImages(rec, req)
+
+			if rec.Code != http.StatusBadGateway {
+				t.Fatalf("expected 502, got %d: %s", rec.Code, rec.Body.String())
+			}
+			if len(up.bodies) != tt.wantCalls {
+				t.Errorf("upstream calls = %d, want %d", len(up.bodies), tt.wantCalls)
+			}
+			for _, body := range up.bodies {
+				if body["model"] == "gpt-5.6-terra" && tt.wantCalls == 1 {
+					t.Errorf("no fallback may be sent for this rejection, got %v", body["model"])
+				}
+			}
+			if rows, err := repo.GetRecentUsageHistory(50); err == nil && len(rows) != 0 {
+				t.Errorf("a failed turn must record no usage, got %+v", rows)
+			}
+		})
+	}
+}
+
+// codexNativeUpstream is a fake native Images endpoint: it records the path,
+// the Accept header and the body it received, and answers a canned payload.
+type codexNativeUpstream struct {
+	server *httptest.Server
+	path   string
+	accept string
+	body   map[string]any
+	calls  int
+}
+
+func newCodexNativeUpstream(t *testing.T, payload string, status int) *codexNativeUpstream {
+	t.Helper()
+	up := &codexNativeUpstream{}
+	up.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		up.calls++
+		up.path = r.URL.Path
+		up.accept = r.Header.Get("Accept")
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &up.body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(payload))
+	}))
+	t.Cleanup(up.server.Close)
+	return up
+}
+
+func (up *codexNativeUpstream) wire() providers.ProviderConfig {
+	return providers.ProviderConfig{
+		BaseURL:    up.server.URL + "/backend-api/codex/responses",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	}
+}
+
+// A GPT Image model with the output controls the native endpoint honours must
+// go to the native Images endpoint — the Responses image_generation path has
+// returned unsupported `complexity=medium` errors for these models.
+func TestHandleImages_Codex_ToolModelGoesNative(t *testing.T) {
+	up := newCodexNativeUpstream(t, `{"created":1,"data":[{"b64_json":"aW1hZ2U="}],"usage":{"input_tokens":11,"output_tokens":4,"total_tokens":15}}`, http.StatusOK)
+	overrideCodexProvider(t, up.wire())
+	handler, repo := newCodexImageHandler(t)
+
+	req := httptest.NewRequest("POST", "/v1/images/generations",
+		strings.NewReader(`{"model":"codex/gpt-image-2.5","prompt":"a red fox","n":1,"size":"auto","output_format":"png","quality":"high","background":"opaque"}`))
+	rec := httptest.NewRecorder()
+
+	handler.HandleImages(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if up.calls != 1 {
+		t.Errorf("the native path is a single send, got %d calls", up.calls)
+	}
+	if up.path != "/backend-api/codex/images/generations" {
+		t.Errorf("path = %q, want the native Images endpoint", up.path)
+	}
+	if up.accept != "application/json" {
+		t.Errorf("accept = %q, want application/json", up.accept)
+	}
+	want := map[string]any{
+		"model":         "gpt-image-2.5",
+		"prompt":        "a red fox",
+		"n":             float64(1),
+		"size":          "auto",
+		"quality":       "high",
+		"background":    "opaque",
+		"output_format": "png",
+	}
+	for key, value := range want {
+		if up.body[key] != value {
+			t.Errorf("body[%q] = %v, want %v", key, up.body[key], value)
+		}
+	}
+	if _, present := up.body["input"]; present {
+		t.Errorf("the native request carries a prompt, never a Responses input: %v", up.body)
+	}
+
+	var served map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &served); err != nil {
+		t.Fatalf("parse response: %v", err)
+	}
+	data, _ := served["data"].([]any)
+	if len(data) != 1 {
+		t.Fatalf("expected one image, got %v", served["data"])
+	}
+	if got := data[0].(map[string]any)["b64_json"]; got != "aW1hZ2U=" {
+		t.Errorf("b64_json = %v, want the generated image", got)
+	}
+
+	row := codexUsageRow(t, repo, "gpt-image-2.5")
+	if row.PromptTokens != 11 || row.CompletionTokens != 4 {
+		t.Errorf("usage row = %+v, want prompt=11 completion=4", row)
+	}
+}
+
+// A native payload that answers a URL must reach the caller as a URL, not as an
+// empty image, and a payload with no usable counters must record nothing.
+func TestHandleImages_Codex_NativeAnswersURL(t *testing.T) {
+	up := newCodexNativeUpstream(t, `{"created":1,"data":[{"url":"https://cdn.example/a.png"}]}`, http.StatusOK)
+	overrideCodexProvider(t, up.wire())
+	handler, repo := newCodexImageHandler(t)
+
+	req := httptest.NewRequest("POST", "/v1/images/generations", strings.NewReader(`{"model":"codex/gpt-image-2.5","prompt":"a red fox"}`))
+	rec := httptest.NewRecorder()
+
+	handler.HandleImages(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var served map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &served); err != nil {
+		t.Fatalf("parse response: %v", err)
+	}
+	data, _ := served["data"].([]any)
+	if len(data) != 1 {
+		t.Fatalf("expected one image, got %v", served["data"])
+	}
+	item := data[0].(map[string]any)
+	if item["url"] != "https://cdn.example/a.png" {
+		t.Errorf("url = %v, want the answered URL", item["url"])
+	}
+	if _, present := item["b64_json"]; present {
+		t.Errorf("a URL answer must not carry an empty b64_json: %v", item)
+	}
+	if got := codexUsageRowOrNil(repo, "gpt-image-2.5"); got != nil {
+		t.Errorf("no usable counters means no usage row, got %+v", got)
+	}
+}
+
+// A native payload with neither bytes nor a URL is an error, and a zero row is
+// never written for it.
+func TestHandleImages_Codex_NativeWithoutImageIsAnError(t *testing.T) {
+	up := newCodexNativeUpstream(t, `{"created":1,"data":[]}`, http.StatusOK)
+	overrideCodexProvider(t, up.wire())
+	handler, repo := newCodexImageHandler(t)
+
+	req := httptest.NewRequest("POST", "/v1/images/generations", strings.NewReader(`{"model":"codex/gpt-image-2.5","prompt":"a red fox"}`))
+	rec := httptest.NewRecorder()
+
+	handler.HandleImages(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if up.path != "/backend-api/codex/images/generations" {
+		t.Errorf("path = %q, want the native Images endpoint", up.path)
+	}
+	if got := codexUsageRowOrNil(repo, "gpt-image-2.5"); got != nil {
+		t.Errorf("no image means no usage row, got %+v", got)
+	}
+}
+
+// A request that asks for output the native endpoint has been observed to
+// ignore keeps the Responses path instead of being silently rerouted.
+func TestHandleImages_Codex_ToolModelWithUnsupportedControlsStaysOnResponses(t *testing.T) {
+	up := newCodexImageUpstream(t, codexImageStream("aW1hZ2U=", `{"input_tokens":5,"output_tokens":2,"total_tokens":7}`), http.StatusOK)
+	overrideCodexProvider(t, providers.ProviderConfig{
+		BaseURL:    up.server.URL + "/backend-api/codex/responses",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	})
+	handler, _ := newCodexImageHandler(t)
+
+	req := httptest.NewRequest("POST", "/v1/images/generations", strings.NewReader(`{"model":"codex/gpt-image-2.5","prompt":"a red fox","size":"1024x1024"}`))
+	rec := httptest.NewRecorder()
+
+	handler.HandleImages(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if up.path != "/backend-api/codex/responses" {
+		t.Errorf("path = %q, want the Responses endpoint", up.path)
+	}
+	tools, _ := up.body["tools"].([]any)
+	if len(tools) != 1 || tools[0].(map[string]any)["model"] != "gpt-image-2.5" {
+		t.Errorf("the Responses request must still host the image tool, got %v", up.body["tools"])
+	}
+}
