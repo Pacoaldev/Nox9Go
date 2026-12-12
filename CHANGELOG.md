@@ -3,6 +3,11 @@
 ## [1.2.2] - Unreleased
 
 ### Fixes
+- **A Claude 429 that names Anthropic's unified rate-limit window holds the turn for that window instead of the backoff ladder's minutes.** (`internal/handlers/chat/retry_after.go`)
+  - **Symptom** — an Anthropic credential rejected on the unified subscription limit answered `429` with `anthropic-ratelimit-unified-reset` / `5h-reset` / `7d-reset` headers, but the combo wait was computed from the two-second base backoff, so the spent account was re-picked within seconds and absorbed every retry of the pass.
+  - **Root cause** — `retryAfterWait` read `Retry-After`, `retry-after-ms`, `X-RateLimit-Reset` and the JSON body carriers, but none of the `anthropic-ratelimit-unified-*` headers Anthropic writes on a unified-limit rejection.
+  - **Change** — a gated helper reads them: it opens only when the base `anthropic-ratelimit-unified-status` or the 5h/7d window status is `rejected`, and stays closed for an overage-only rejection (`7d_oi` / `overage` status, disabled reason or representative claim) while both shared windows are allowed. Each reset header is read only when its own window is rejected (the always-on `unified-reset` excepted), parsed as relative seconds under 1e9, unix-epoch seconds, or an HTTP/RFC3339 date, with only future values counted and the result clamped to 7d+1h, folded into the existing longest-wins `retryAfterWait` composition.
+  - **Upstream** — TRouter `open-sse/utils/claudeRequestRules.js` (`isUnifiedRateLimitRejection`, `parseResetValue`, `parseClaudeResetMs`).
 - **An unlimited provider quota is no longer painted as 100% exhausted in the Quota Tracker.** (`web/src/components/quota/types.ts`)
   - **Symptom** — GitHub Copilot's `chat` and `completions` rows rendered a full red meter, `100%` and a `límite alcanzado` badge, on an account whose plan reports those snapshots as unlimited; the same shape hit every other provider that reports an uncapped window.
   - **Root cause** — `addGitHubSnapshot` already puts `unlimited: true` on the wire next to `used: 0, total: 0` (an unlimited snapshot has no entitlement to divide by), but `parseQuotaData`'s `github` case rebuilt each row from `name`, `used`, `total` and `resetAt` only. The flag was dropped, `getRemainingPercentage(0, 0)` answered `0`, and the card drew exactly what a drained account draws.

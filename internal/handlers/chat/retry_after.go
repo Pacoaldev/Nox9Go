@@ -229,7 +229,113 @@ func retryAfterWait(ue *upstreamError) (time.Duration, bool) {
 	// retryAfter/retry_after/resetsAt/resets_at fields; re-reading its string
 	// keeps one owner of the field names.
 	note(parseRetryAfterValue(extractRetryAfter(ue.Body)))
+	note(anthropicUnifiedResetWait(ue))
 	return longest, found
+}
+
+// anthropicMaxRateLimitWindow is the longest wait Anthropic's unified rate
+// limit may legitimately name: its widest window is 7 days and the hourly
+// window can add one hour on top, so anything beyond that is a broken or
+// hostile header rather than a reset.
+const anthropicMaxRateLimitWindow = 7*24*time.Hour + time.Hour
+
+// anthropicUnifiedResetWait reads Anthropic's native unified rate-limit reset
+// headers (anthropic-ratelimit-unified-*). The gate must pass first: a
+// "rejected" status on the 5h or 7d window means the credential is spent, and
+// the reset headers only then name a window worth honouring. A reset is read
+// when its own window is rejected, and the always-on unified-reset header adds
+// itself; the longest future value wins, clamped to 7d+1h so no reset can
+// publish a wait past Anthropic's own widest window.
+func anthropicUnifiedResetWait(ue *upstreamError) (time.Duration, bool) {
+	if ue == nil || !anthropicUnifiedRateLimitRejection(ue.Header) {
+		return 0, false
+	}
+	var longest time.Duration
+	found := false
+	note := func(v string, gate bool) {
+		if !gate {
+			return
+		}
+		if d, ok := parseAnthropicUnifiedResetValue(v); ok && d > longest {
+			longest, found = d, true
+		}
+	}
+	note(ue.Header.Get("anthropic-ratelimit-unified-reset"), true)
+	note(ue.Header.Get("anthropic-ratelimit-unified-5h-reset"), anthropicStatusIs(ue.Header.Get("anthropic-ratelimit-unified-5h-status"), "rejected"))
+	note(ue.Header.Get("anthropic-ratelimit-unified-7d-reset"), anthropicStatusIs(ue.Header.Get("anthropic-ratelimit-unified-7d-status"), "rejected"))
+	note(ue.Header.Get("anthropic-ratelimit-unified-7d_oi-reset"), anthropicStatusIs(ue.Header.Get("anthropic-ratelimit-unified-7d_oi-status"), "rejected"))
+	if found && longest > anthropicMaxRateLimitWindow {
+		longest = anthropicMaxRateLimitWindow
+	}
+	return longest, found
+}
+
+// anthropicUnifiedRateLimitRejection reports whether Anthropic's unified
+// rate-limit gate is closed for this response: one of the 5h or 7d shared
+// windows answered "rejected" and no overage-only rejection is masking it.
+// An overage rejection alone means the credential is still healthy for
+// ordinary traffic, so the wait must not open for it.
+func anthropicUnifiedRateLimitRejection(h http.Header) bool {
+	status5h := strings.TrimSpace(h.Get("anthropic-ratelimit-unified-5h-status"))
+	status7d := strings.TrimSpace(h.Get("anthropic-ratelimit-unified-7d-status"))
+	if anthropicStatusIs(status5h, "rejected") || anthropicStatusIs(status7d, "rejected") {
+		return !anthropicOverageOnly(h)
+	}
+	// The base unified status carries the rejection when the per-window
+	// statuses spell nothing out.
+	if !anthropicStatusIs(h.Get("anthropic-ratelimit-unified-status"), "rejected") {
+		return false
+	}
+	return !anthropicOverageOnly(h)
+}
+
+// anthropicOverageOnly reports whether the rejection comes from the overage
+// lane alone while both shared windows are fine: 7d_oi or overage status
+// rejected, an overage-disabled reason, or a representative claim naming
+// overage — with 5h and 7d allowed or merely warning.
+func anthropicOverageOnly(h http.Header) bool {
+	overage := anthropicStatusIs(h.Get("anthropic-ratelimit-unified-7d_oi-status"), "rejected") ||
+		anthropicStatusIs(h.Get("anthropic-ratelimit-unified-overage-status"), "rejected") ||
+		strings.TrimSpace(h.Get("anthropic-ratelimit-unified-overage-disabled-reason")) != "" ||
+		strings.Contains(strings.ToLower(h.Get("anthropic-ratelimit-unified-representative-claim")), "overage")
+	if !overage {
+		return false
+	}
+	safe := func(v string) bool { return anthropicStatusIs(v, "allowed") || anthropicStatusIs(v, "allowed_warning") }
+	return safe(h.Get("anthropic-ratelimit-unified-5h-status")) && safe(h.Get("anthropic-ratelimit-unified-7d-status"))
+}
+
+// anthropicStatusIs compares an anthropic-ratelimit-*-status value
+// case-insensitively.
+func anthropicStatusIs(v, want string) bool {
+	return strings.EqualFold(strings.TrimSpace(v), want)
+}
+
+// parseAnthropicUnifiedResetValue reads one Anthropic unified reset header.
+// A plain number under 1e9 is relative seconds from now; a larger number is a
+// unix epoch in seconds; anything else is parsed as an HTTP date. Only a
+// reset strictly in the future counts.
+func parseAnthropicUnifiedResetValue(v string) (time.Duration, bool) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0, false
+	}
+	if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+		if n < 1_000_000_000 {
+			return time.Duration(n) * time.Second, n > 0
+		}
+		d := time.Until(time.Unix(n, 0))
+		return d, d > 0
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		d := time.Until(t)
+		return d, d > 0
+	}
+	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		d := time.Until(t)
+		return d, d > 0
+	}
+	return 0, false
 }
 
 // parseRetryAfterMS reads a Retry-After expressed in milliseconds
