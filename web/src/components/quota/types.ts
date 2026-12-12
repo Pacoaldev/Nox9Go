@@ -550,6 +550,10 @@ export function parseQuotaData(provider: string, data: unknown): NormalizedQuota
     const prov = (provider || '').toLowerCase()
     switch (prov) {
       case 'github':
+        // GitHub reports some snapshots as unlimited (Chat and Completions on
+        // a paid plan) with no entitlement at all. Rebuilding the row from
+        // `used`/`total` alone lost that flag and painted the account as 0%
+        // remaining — the same red as a drained quota.
         if (d.quotas) {
           Object.entries(d.quotas).forEach(([name, quota]) => {
             normalizedQuotas.push({
@@ -557,6 +561,7 @@ export function parseQuotaData(provider: string, data: unknown): NormalizedQuota
               used: Number(quota.used) || 0,
               total: Number(quota.total) || 0,
               resetAt: (quota.resetAt as string) || null,
+              unlimited: Boolean(quota.unlimited),
             })
           })
         }
