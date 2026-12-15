@@ -95,37 +95,37 @@ func TestGetBestConnection_WithRoundRobinStrategy(t *testing.T) {
 	repo := db.NewRepo(database)
 	h := NewChatHandler(repo)
 
-	// Seed 3 active connections for antigravity
-	seedConnDB(t, database, "antigravity", "conn-ag-1", "tok-1", "https://mock.example.com/1")
-	seedConnDB(t, database, "antigravity", "conn-ag-2", "tok-2", "https://mock.example.com/2")
-	seedConnDB(t, database, "antigravity", "conn-ag-3", "tok-3", "https://mock.example.com/3")
+	// Seed 3 active connections for gemini
+	seedConnDB(t, database, "gemini", "conn-gm-1", "tok-1", "https://mock.example.com/1")
+	seedConnDB(t, database, "gemini", "conn-gm-2", "tok-2", "https://mock.example.com/2")
+	seedConnDB(t, database, "gemini", "conn-gm-3", "tok-3", "https://mock.example.com/3")
 
-	// Set round-robin strategy for antigravity
-	if err := repo.SetProviderStrategy("antigravity", db.ProviderStrategy{
+	// Set round-robin strategy for gemini
+	if err := repo.SetProviderStrategy("gemini", db.ProviderStrategy{
 		RotateStrategy: "round-robin",
 	}); err != nil {
 		t.Fatalf("SetProviderStrategy: %v", err)
 	}
 
 	// Verify rotation through GetBestConnection
-	conn1, _, err := h.GetBestConnection("antigravity", "", nil, "")
-	if err != nil || conn1 == nil || conn1.ID != "conn-ag-1" {
-		t.Fatalf("step 1: expected conn-ag-1, got %v (err=%v)", conn1, err)
+	conn1, _, err := h.GetBestConnection("gemini", "", nil, "")
+	if err != nil || conn1 == nil || conn1.ID != "conn-gm-1" {
+		t.Fatalf("step 1: expected conn-gm-1, got %v (err=%v)", conn1, err)
 	}
 
-	conn2, _, err := h.GetBestConnection("antigravity", "", nil, "")
-	if err != nil || conn2 == nil || conn2.ID != "conn-ag-2" {
-		t.Fatalf("step 2: expected conn-ag-2, got %v (err=%v)", conn2, err)
+	conn2, _, err := h.GetBestConnection("gemini", "", nil, "")
+	if err != nil || conn2 == nil || conn2.ID != "conn-gm-2" {
+		t.Fatalf("step 2: expected conn-gm-2, got %v (err=%v)", conn2, err)
 	}
 
-	conn3, _, err := h.GetBestConnection("antigravity", "", nil, "")
-	if err != nil || conn3 == nil || conn3.ID != "conn-ag-3" {
-		t.Fatalf("step 3: expected conn-ag-3, got %v (err=%v)", conn3, err)
+	conn3, _, err := h.GetBestConnection("gemini", "", nil, "")
+	if err != nil || conn3 == nil || conn3.ID != "conn-gm-3" {
+		t.Fatalf("step 3: expected conn-gm-3, got %v (err=%v)", conn3, err)
 	}
 
-	conn4, _, err := h.GetBestConnection("antigravity", "", nil, "")
-	if err != nil || conn4 == nil || conn4.ID != "conn-ag-1" {
-		t.Fatalf("step 4: expected conn-ag-1, got %v (err=%v)", conn4, err)
+	conn4, _, err := h.GetBestConnection("gemini", "", nil, "")
+	if err != nil || conn4 == nil || conn4.ID != "conn-gm-1" {
+		t.Fatalf("step 4: expected conn-gm-1, got %v (err=%v)", conn4, err)
 	}
 }
 

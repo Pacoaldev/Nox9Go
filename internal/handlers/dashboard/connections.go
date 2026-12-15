@@ -77,7 +77,7 @@ func (h *DashboardHandler) HandleGetProvidersClient(w http.ResponseWriter, r *ht
 		if c == nil {
 			continue
 		}
-		if cfg, ok := providers.KnownProviders[c.Provider]; ok && cfg.Hidden {
+		if cfg, ok := providers.KnownProviders[c.Provider]; ok && (cfg.Hidden || cfg.Disabled) {
 			continue
 		}
 		visible = append(visible, c)
@@ -396,6 +396,12 @@ func (h *DashboardHandler) HandleCreateConnection(w http.ResponseWriter, r *http
 
 	if req.Provider == "" {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing provider")
+		return
+	}
+	// A disabled provider is closed at every door: no connection row is stored
+	// for it, so the gateway can never route to it.
+	if providers.IsDisabled(req.Provider) {
+		handlerutil.WriteJSONError(w, http.StatusForbidden, providers.DisabledProviderMessage)
 		return
 	}
 	// An id in the body means the caller is editing a known connection; its
@@ -837,6 +843,10 @@ func (h *DashboardHandler) HandleGetConnectionModels(w http.ResponseWriter, r *h
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing connection id")
 		return
 	}
+	if providers.IsDisabled(id) {
+		handlerutil.WriteJSONError(w, http.StatusForbidden, providers.DisabledProviderMessage)
+		return
+	}
 	// A noAuth provider (OpenCode Free) never stores a connection row, so the
 	// dashboard imports its catalogue by passing the provider id instead of a
 	// connection id. Resolve it through the registry before falling through to
@@ -888,6 +898,13 @@ func (h *DashboardHandler) writeConnectionModels(ctx context.Context, w http.Res
 		}
 	}
 	conn := c
+	// A stored row for a disabled provider still carries credentials, and a
+	// model sweep would send them upstream: refuse it here, where both the
+	// dashboard import and the background sweep converge.
+	if providers.IsDisabled(conn.Provider) {
+		handlerutil.WriteJSONError(w, http.StatusForbidden, providers.DisabledProviderMessage)
+		return
+	}
 	var connData struct {
 		APIKey               string         `json:"apiKey"`
 		AccessToken          string         `json:"accessToken"`

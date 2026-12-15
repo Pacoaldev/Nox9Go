@@ -55,6 +55,12 @@ type ProviderConfig struct {
 	// because they exist to serve traffic, not to be chosen.
 	Hidden bool
 
+	// Disabled takes a provider out of service entirely: it is not offered in
+	// any listing, and every admission point refuses it — model resolution,
+	// connection selection, connection create, probe, validation and OAuth.
+	// Hidden only stops the listing; Disabled stops the traffic.
+	Disabled bool
+
 	// ComboMemberTimeout overrides the default comboMemberTimeout (15s) when this
 	// provider is tried as a member of a combo model. Useful for decentralized
 	// or slow cold-start networks (e.g. Fluence) where TTFT can exceed 15s.
@@ -550,11 +556,16 @@ var KnownProviders = map[string]ProviderConfig{
 		DefaultAPIKey: "anonymous",
 		NoAuth:        true,
 	},
+	// Disabled: upstream bans the accounts this provider authenticates with,
+	// and the gateway refuses to be the reason a user's account is lost. The
+	// entry stays so the alias table, model catalog and executor keep compiling;
+	// the Disabled flag closes every door into it.
 	"antigravity": {
 		BaseURL:    "https://daily-cloudcode-pa.googleapis.com",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 		Format:     "gemini-native",
+		Disabled:   true,
 	},
 	"github": {
 		BaseURL:    "https://api.githubcopilot.com/chat/completions",

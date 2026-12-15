@@ -493,44 +493,36 @@ func TestResolveModel_StandardPrefixes(t *testing.T) {
 		t.Errorf("expected Provider=opencode, Model=space-bunny-free, got %+v", info1)
 	}
 
-	// ag/ prefix resolves to antigravity
-	info2, err := h.resolveModel("ag/gemini-3.8-flash-high")
-	if err != nil {
-		t.Fatalf("expected ag/gemini-3.8-flash-high to resolve, got error: %v", err)
-	}
-	if info2.Provider != "antigravity" || info2.Model != "gemini-3.8-flash-high" {
-		t.Errorf("expected Provider=antigravity, Model=gemini-3.8-flash-high, got %+v", info2)
+	// ag/ prefix is refused: the provider is disabled in the registry, so the
+	// alias must not resolve into a routable ModelInfo.
+	if info2, err := h.resolveModel("ag/gemini-3.8-flash-high"); err == nil {
+		t.Fatalf("expected ag/gemini-3.8-flash-high to be refused, got %+v", info2)
 	}
 
-	// antigravity/ prefix resolves to antigravity
-	info3, err := h.resolveModel("antigravity/gemini-3.8-flash")
-	if err != nil {
-		t.Fatalf("expected antigravity/gemini-3.8-flash to resolve, got error: %v", err)
-	}
-	if info3.Provider != "antigravity" || info3.Model != "gemini-3.8-flash" {
-		t.Errorf("expected Provider=antigravity, Model=gemini-3.8-flash, got %+v", info3)
+	// The canonical prefix is refused the same way.
+	if info3, err := h.resolveModel("antigravity/gemini-3.8-flash"); err == nil {
+		t.Fatalf("expected antigravity/gemini-3.8-flash to be refused, got %+v", info3)
 	}
 }
 
+// The provider-isolation rule still holds for a disabled provider: its alias is
+// refused outright instead of being served by another provider, and a combo
+// seat naming it is unusable rather than rerouted.
 func TestResolveModel_StrictProviderIsolation(t *testing.T) {
 	database, cleanup := setupChatTestDB(t)
 	defer cleanup()
 	h := NewChatHandler(db.NewRepo(database))
 
-	// ag/ prefix must strictly resolve to antigravity, never hijack to opencode
-	info, err := h.resolveModel("ag/muse-spark-1.3-contributor-free")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if info.Provider != "antigravity" || info.Model != "muse-spark-1.3-contributor-free" {
-		t.Fatalf("expected antigravity/muse-spark-1.3-contributor-free, got %s/%s", info.Provider, info.Model)
+	// ag/ names antigravity, which is disabled: refuse it, never serve it from
+	// another provider.
+	if info, err := h.resolveModel("ag/muse-spark-1.3-contributor-free"); err == nil {
+		t.Fatalf("expected the disabled provider to be refused, got %s/%s", info.Provider, info.Model)
 	}
 
-	// resolveModelEntryGuarded is the path the six combo callers use; without
-	// this the routing fix was only covered through resolveModel.
-	entry := h.resolveModelEntry("ag/muse-spark-1.3-contributor-free")
-	if entry == nil || entry.Provider != "antigravity" {
-		t.Fatalf("resolveModelEntry: expected antigravity, got %+v", entry)
+	// resolveModelEntryGuarded is the path the six combo callers use; a seat
+	// naming the disabled provider must come back unusable.
+	if entry := h.resolveModelEntry("ag/muse-spark-1.3-contributor-free"); entry != nil {
+		t.Fatalf("resolveModelEntry: expected nil for a disabled provider, got %+v", entry)
 	}
 }
 

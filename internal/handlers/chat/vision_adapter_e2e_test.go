@@ -13,6 +13,7 @@ import (
 )
 
 func TestVisionAdapter_E2E_ChatCompletions_AutoSwitch(t *testing.T) {
+	skipIfProviderDisabled(t, "antigravity")
 	database, cleanup := setupChatTestDB(t)
 	defer cleanup()
 
@@ -119,6 +120,7 @@ func TestVisionAdapter_E2E_ChatCompletions_AutoSwitch(t *testing.T) {
 }
 
 func TestVisionAdapter_E2E_Messages_AutoSwitch(t *testing.T) {
+	skipIfProviderDisabled(t, "antigravity")
 	database, cleanup := setupChatTestDB(t)
 	defer cleanup()
 

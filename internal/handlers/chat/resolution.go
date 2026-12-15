@@ -118,6 +118,23 @@ func resolveProviderAlias(alias string) string {
 	return alias
 }
 
+// disabledProviderOf reports the disabled provider a model target names, if
+// any: the prefix before a slash, or the bare provider id or alias itself.
+// Reading the target before any branch runs keeps the refusal independent of
+// which branch would have matched.
+func disabledProviderOf(target string) string {
+	if slash := strings.Index(target, "/"); slash > 0 {
+		if provider := resolveProviderAlias(target[:slash]); providers.IsDisabled(provider) {
+			return provider
+		}
+		return ""
+	}
+	if provider := resolveProviderAlias(target); providers.IsDisabled(provider) {
+		return provider
+	}
+	return ""
+}
+
 // resolveModelEntry parses a single "provider/model" string into a ModelInfo
 // without combo or alias resolution (used when iterating combo entries).
 // If the entry has no "/" (i.e. it's a combo name), it resolves the combo
@@ -132,6 +149,11 @@ func (h *ChatHandler) resolveModelEntry(entry string) *ModelInfo {
 // takes the whole process down with a stack overflow — every single-name hop
 // re-queries the database, so nothing else bounds it.
 func (h *ChatHandler) resolveModelEntryGuarded(entry string, visiting map[string]bool) *ModelInfo {
+	// A combo seat naming a disabled provider is treated as unusable, so the
+	// combo simply has no seat there instead of dispatching to it.
+	if disabledProviderOf(entry) != "" {
+		return nil
+	}
 	if !strings.Contains(entry, "/") {
 		if h.Repo == nil || visiting[entry] {
 			return nil
@@ -257,6 +279,12 @@ func (h *ChatHandler) resolveModel(modelStr string) (*ModelInfo, error) {
 	}
 	// Strip [1m] context marker before resolution (PR #3691)
 	modelStr = stripModelContextMarker(modelStr)
+
+	// A disabled provider is refused before any branch can resolve it, so the
+	// caller gets one clear error instead of a later routing failure.
+	if provider := disabledProviderOf(modelStr); provider != "" {
+		return nil, fmt.Errorf("%s: %s", providers.DisabledProviderMessage, provider)
+	}
 
 	// 1. Standard format: "provider/model"
 	if strings.Contains(modelStr, "/") {

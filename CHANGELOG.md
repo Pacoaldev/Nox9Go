@@ -2,6 +2,13 @@
 
 ## [1.2.2] - Unreleased
 
+### Removed
+- **The Antigravity provider is retired from the gateway: upstream is banning the accounts it authenticates with.** (`internal/providers/providers.go`, `internal/providers/aliases.go`, `internal/handlers/chat/resolution.go`, `internal/handlers/chat/connections.go`, `internal/handlers/dashboard/connections.go`, `internal/handlers/router.go`, `internal/mitm/dns.go`, `web/src/components/CliToolsView.svelte`)
+  - **Symptom** — a gateway routing `ag/…` or `antigravity/…` requests got its operators' Antigravity accounts banned, and the CLI & IDE Tools page still offered an "Antigravity MITM" card whose lane hijacked the Cloud Code traffic of the same accounts.
+  - **Root cause** — `ProviderSpec` had only `Hidden`, which removes a provider from the pickers while leaving routing, OAuth, probes and model import fully open, and the MITM DNS/SNI tables mapped the Antigravity hosts independent of any provider gate.
+  - **Change** — `ProviderSpec.Disabled` plus `providers.IsDisabled` (alias-resolving, so `ag` answers like `antigravity`) closes every door with `provider is disabled`: model resolution and combo seats, connection selection (the choke point chat, combos, fallback, media and MCP share), the catalogues (`/v1/models`, `/api/providers`, `/api/usage/providers`, smart-combo candidates), dashboard create / validate / connection test / model import (also the background sweep), OAuth authorize and exchange and CLI token import. `GET /api/connections` keeps stored rows so the operator can delete them. The "Antigravity MITM" card is gone, both Cloud Code hosts left the MITM tables, and the dead MITM handler was deleted with its test; the provider's code and catalogue stay in place, so re-enabling it is removing the flag.
+  - **Verified** — `go test ./...` green, `go vet ./...` clean, `bun run build` green; six test files pin the refusals (registry, resolution, connection selection, dashboard doors, OAuth gate, import) and the lanes that can no longer be reached (gemini38 E2E, vision adapter, Antigravity media handlers, the 503 family lock) are skipped through `skipIfProviderDisabled` in package chat and package media.
+
 ### Fixes
 - **A Claude 429 that names Anthropic's unified rate-limit window holds the turn for that window instead of the backoff ladder's minutes.** (`internal/handlers/chat/retry_after.go`)
   - **Symptom** — an Anthropic credential rejected on the unified subscription limit answered `429` with `anthropic-ratelimit-unified-reset` / `5h-reset` / `7d-reset` headers, but the combo wait was computed from the two-second base backoff, so the spent account was re-picked within seconds and absorbed every retry of the pass.

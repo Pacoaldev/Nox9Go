@@ -9,6 +9,7 @@ import (
 	"nox9go/proxy/internal/fetchgate"
 	"nox9go/proxy/internal/handlerutil"
 	"nox9go/proxy/internal/log"
+	"nox9go/proxy/internal/providers"
 )
 
 // quotaFetchGate paces every live quota read this handler makes (issue #30).
@@ -256,7 +257,7 @@ func (h *DashboardHandler) HandleGetUsageProviders(w http.ResponseWriter, r *htt
 	}
 	var list []ProviderItem
 	for _, c := range conns {
-		if c.Provider != "" && !seen[c.Provider] {
+		if c.Provider != "" && !seen[c.Provider] && !providers.IsDisabled(c.Provider) {
 			seen[c.Provider] = true
 			list = append(list, ProviderItem{
 				ID:   c.Provider,

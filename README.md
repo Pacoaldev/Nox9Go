@@ -365,6 +365,8 @@ El bot no ejecuta nada por sí mismo: escribe la instrucción en una bandeja (`D
 
 NOX9GO incluye un catálogo de 178 proveedores registrados —9 de ellos ocultos en los selectores pero totalmente enrutables— y permite añadir endpoints compatibles con OpenAI o Anthropic desde el panel. "Registrado" significa que el proveedor está en el catálogo con su endpoint, su método de autenticación y sus modelos; no que cada integración esté verificada contra el servicio en cada release. Los catálogos de modelos cambian más rápido de lo que se puede revisar, así que un proveedor puede dejar de responder aunque siga listado.
 
+Antigravity está **retirado**: su proveedor está desactivado en el registro porque el servicio upstream está baneando las cuentas con las que se autentica, y NOX9GO no quiere ser la causa de que se pierda una cuenta. No aparece en ningún selector, no enruta peticiones, no acepta conexiones nuevas ni OAuth ni importación de modelos, y su tarjeta de MITM desapareció de la página de herramientas CLI: tampoco se interceptan ya los hosts `cloudcode-pa.googleapis.com` ni `daily-cloudcode-pa.googleapis.com`. El código del proveedor se conserva para poder reactivarlo quitando el flag `Disabled` de su entrada en el registro.
+
 ### Suscripciones y OAuth
 
 Algunos de estos servicios exigen credenciales de cliente OAuth propias: si es el caso, el panel lo indica al conectar la cuenta y `.env.example` muestra las variables que acepta.
@@ -375,7 +377,6 @@ Algunos de estos servicios exigen credenciales de cliente OAuth propias: si es e
 | `cx` | OpenAI Codex |
 | `gh` | GitHub Copilot |
 | `cu` | Cursor IDE |
-| `ag` | Antigravity |
 | `cl` | Cline |
 | `xai` | xAI / Grok |
 | `kimi` | Kimi |
@@ -482,7 +483,7 @@ La configuración en ejecución se realiza mediante variables de entorno.
 | `JWT_SECRET` | aleatoria y persistida en el data dir | Secreto de firma de la sesiones del panel; úsalo para fijar tu propio valor |
 | `MINIMAX_CODE_SIGN_SECRET` | valor embebido | Opcional. Secreto de firma de la API de cuenta de MiniMax Code; el valor por defecto es el que publica el cliente oficial. Configúralo solo si MiniMax lo rota |
 | `ALLOW_INSECURE_TLS` | `false` | Escape hatch intencional: omite la verificación TLS (no usar en producción) |
-| `ANTIGRAVITY_OAUTH_CLIENT_SECRET` | **requerido** | Secreto OAuth de Antigravity; los IDs vienen con defaults públicos, los secretos no |
+| `ANTIGRAVITY_OAUTH_CLIENT_SECRET` | ya no se usa | Proveedor Antigravity retirado: no se aceptan OAuth ni conexiones nuevas de ese proveedor |
 | `GEMINI_CLI_OAUTH_CLIENT_SECRET` | **requerido** | Secreto OAuth de Gemini CLI |
 | `XAI_OAUTH_CLIENT_SECRET` | **requerido** | Secreto OAuth de xAI / Grok |
 | `CODEX_OAUTH_CLIENT_SECRET` | **requerido** | Secreto OAuth de OpenAI Codex |

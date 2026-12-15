@@ -12,6 +12,7 @@ import (
 )
 
 func TestHandleImage_Antigravity(t *testing.T) {
+	skipIfProviderDisabled(t, "antigravity")
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, "/v1internal:generateContent") {
 			t.Errorf("expected path /v1internal:generateContent, got %s", r.URL.Path)

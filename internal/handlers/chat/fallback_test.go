@@ -318,6 +318,7 @@ func TestHandleAccountFallback_NoConnections(t *testing.T) {
 }
 
 func TestHandleAccountFallback_503CapacityLocksCanonicalModel(t *testing.T) {
+	skipIfProviderDisabled(t, "antigravity")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		w.Write([]byte(`{

@@ -127,20 +127,6 @@
       ],
     },
     {
-      id: 'antigravity',
-      name: 'Antigravity MITM',
-      category: 'mitm',
-      image: '/providers/antigravity.png',
-      description: 'Google Antigravity IDE proxy & tool uncloaking',
-      color: '#4285F4',
-      configType: 'mitm',
-      instructions: [
-        'Antigravity MITM intercepts Google Cloud Code PA traffic transparently.',
-        `Point HTTP_PROXY or system proxy to NOX9GO on port 20130.`,
-        'All tools with _ide suffixes will be seamlessly uncloaked and routed to configured connections.',
-      ],
-    },
-    {
       id: 'kiro',
       name: 'Kiro MITM',
       category: 'mitm',

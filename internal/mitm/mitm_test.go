@@ -20,13 +20,13 @@ func TestAllDomains(t *testing.T) {
 			break
 		}
 	}
-	if !found {
-		t.Error("expected cloudcode-pa.googleapis.com in domains")
+	if found {
+		t.Error("antigravity domain must NOT be intercepted")
 	}
 }
 
 func TestGetHandler_stripsPort(t *testing.T) {
-	h := getHandler("cloudcode-pa.googleapis.com:443")
+	h := getHandler("api.chatgpt.com:443")
 	if h == nil {
 		t.Error("expected handler even with :443 port suffix")
 	}
@@ -120,8 +120,8 @@ func TestRootCASaveAndLoad(t *testing.T) {
 
 func TestHostsEntries(t *testing.T) {
 	entries := hostsEntries()
-	if !strings.Contains(entries, "cloudcode-pa.googleapis.com") {
-		t.Error("expected antigravity domain in entries")
+	if strings.Contains(entries, "cloudcode-pa.googleapis.com") {
+		t.Error("antigravity domain must NOT be in entries")
 	}
 	if !strings.Contains(entries, "chatgpt.com") {
 		t.Error("expected codex domain in entries")

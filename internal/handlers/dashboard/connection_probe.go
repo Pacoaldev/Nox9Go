@@ -295,9 +295,15 @@ func (h *DashboardHandler) HandleTestConnection(w http.ResponseWriter, r *http.R
 	conn, err := h.Repo.GetProviderConnectionByID(id)
 	if err != nil || conn == nil {
 		handlerutil.WriteJSON(w, http.StatusNotFound, map[string]any{
-			"valid": false,
-			"error": "Connection not found",
+			"valid":  false,
+			"error":  "Connection not found",
 		})
+		return
+	}
+	// Probing a disabled provider's connection would authenticate against its
+	// upstream, so the test endpoint refuses it before the probe runs.
+	if providers.IsDisabled(conn.Provider) {
+		handlerutil.WriteJSONError(w, http.StatusForbidden, providers.DisabledProviderMessage)
 		return
 	}
 

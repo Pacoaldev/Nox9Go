@@ -194,6 +194,12 @@ func (h *DashboardHandler) HandleValidateProvider(w http.ResponseWriter, r *http
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "Provider and API key required")
 		return
 	}
+	// Validating a disabled provider would probe its upstream with the key the
+	// operator pasted, which is the traffic the block exists to stop.
+	if providers.IsDisabled(provider) {
+		handlerutil.WriteJSONError(w, http.StatusForbidden, providers.DisabledProviderMessage)
+		return
+	}
 
 	// Custom provider nodes (OpenAI-compatible, Anthropic-compatible, Custom Embedding)
 	if h.Repo != nil {

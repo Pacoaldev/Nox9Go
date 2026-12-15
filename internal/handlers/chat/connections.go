@@ -234,6 +234,14 @@ func (h *ChatHandler) getBestConnection(provider string, connectionID string, ex
 }
 
 func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider string, connectionID string, excludeIDs []string, model string, excludePools ...map[string]bool) (*models.ProviderConnection, *ConnectionData, error) {
+	// Every dispatch path (chat, combo seats, fallback, media, MCP) picks its
+	// credentials here, so a disabled provider is refused once, for all of them,
+	// before any stored connection can be selected. Aliases are resolved inside
+	// IsDisabled, which is what makes "ag" refuse exactly like "antigravity".
+	if providers.IsDisabled(provider) {
+		return nil, nil, fmt.Errorf("%s: %s", providers.DisabledProviderMessage, provider)
+	}
+
 	if model != "" && !h.Repo.IsProviderAvailable(provider, model) {
 		log.Warn("health", "unhealthy provider", "provider", provider, "model", model)
 	}

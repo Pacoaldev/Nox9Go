@@ -18,6 +18,7 @@ import (
 // It covers: model synonym normalization, Gemini 3.8 caps, schema cleaning (prefixItems),
 // and Antigravity wrapping/unwrapping.
 func TestE2E_Gemini38_FlashHigh_NonStream_ToolCall(t *testing.T) {
+	skipIfProviderDisabled(t, "antigravity")
 	// Verify 3.8 model capabilities first
 	caps := providers.GetCapabilitiesForModel("antigravity", "gemini-3.8-flash-high")
 	if !caps.Vision || !caps.Reasoning || !caps.Search {
@@ -231,6 +232,7 @@ func TestE2E_Gemini38_FlashHigh_NonStream_ToolCall(t *testing.T) {
 
 // TestE2E_Gemini38_FlashHigh_MultiTurn_ToolCall tests history handling: user -> assistant tool_call -> tool result -> final
 func TestE2E_Gemini38_FlashHigh_MultiTurn_ToolCall(t *testing.T) {
+	skipIfProviderDisabled(t, "antigravity")
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Return final answer after tool result
 		gemResp := map[string]any{
@@ -386,6 +388,7 @@ func TestTranslator_Gemini38_ToolSchema_PrefixItems(t *testing.T) {
 // TestE2E_Gemini38_FlashHigh_Stream_ToolCall verifies streaming tool-call path for 3.8 high.
 // Upstream streams Gemini SSE with functionCall, proxy translates to OpenAI SSE with tool_calls.
 func TestE2E_Gemini38_FlashHigh_Stream_ToolCall(t *testing.T) {
+	skipIfProviderDisabled(t, "antigravity")
 	// Direct translator sanity check
 	{
 		state := &translator.GeminiStreamState{}

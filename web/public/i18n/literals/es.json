@@ -1049,6 +1049,7 @@
   "Provider": "Proveedor",
   "Provider / Model": "Proveedor / Modelo",
   "provider default": "proveedor predeterminado",
+  "provider is disabled": "el proveedor está desactivado",
   "Provider Models in Combo": "Modelos de proveedores en el combo",
   "Provider topology map": "Mapa de topología del proveedor",
   "Provider Type": "Tipo de proveedor",

@@ -16,6 +16,7 @@ import (
 	"nox9go/proxy/internal/db"
 	"nox9go/proxy/internal/handlerutil"
 	"nox9go/proxy/internal/log"
+	"nox9go/proxy/internal/providers"
 )
 
 // OAuthHandler handles OAuth token import and social auth exchange endpoints.
@@ -34,6 +35,10 @@ func (h *OAuthHandler) HandleOAuthImport(w http.ResponseWriter, r *http.Request)
 	provider := r.PathValue("provider")
 	if provider == "" {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing provider")
+		return
+	}
+	if providers.IsDisabled(provider) {
+		handlerutil.WriteJSONError(w, http.StatusForbidden, providers.DisabledProviderMessage)
 		return
 	}
 

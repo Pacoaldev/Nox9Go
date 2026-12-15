@@ -298,7 +298,7 @@ func (h *DashboardHandler) smartComboCandidates(_ context.Context) ([]smart.Cand
 
 	out := make([]smart.Candidate, 0, 256)
 	for providerID := range active {
-		if providers.KnownProviders[providers.ResolveAlias(providerID)].Hidden {
+		if providers.KnownProviders[providers.ResolveAlias(providerID)].Hidden || providers.IsDisabled(providerID) {
 			continue
 		}
 		alias := providers.GetProviderAlias(providerID)
@@ -363,7 +363,7 @@ func (h *DashboardHandler) smartComboCandidates(_ context.Context) ([]smart.Cand
 			// so it is not live and a rule must not keep it in a combo.
 			continue
 		}
-		if providers.KnownProviders[providers.ResolveAlias(alias)].Hidden {
+		if providers.KnownProviders[providers.ResolveAlias(alias)].Hidden || providers.IsDisabled(alias) {
 			continue
 		}
 		if !aliasReachable(alias, active, prefixToNode) {

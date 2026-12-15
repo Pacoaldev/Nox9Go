@@ -319,7 +319,7 @@ func hiddenProvider(providerID string) bool {
 	if providerID == "" {
 		return false
 	}
-	return providers.KnownProviders[providers.ResolveAlias(providerID)].Hidden
+	return providers.KnownProviders[providers.ResolveAlias(providerID)].Hidden || providers.IsDisabled(providerID)
 }
 
 // isUsableProvider reports whether a provider id (or its canonical form) is

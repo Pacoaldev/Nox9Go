@@ -174,6 +174,24 @@ func IsNoAuthProvider(providerID string) bool {
 	return false
 }
 
+// DisabledProviderMessage is what every refusal answers with, so the API, the
+// dashboard and the chat endpoint say the same thing about a provider that is
+// out of service.
+const DisabledProviderMessage = "provider is disabled"
+
+// IsDisabled reports whether a provider is out of service: its registry entry
+// carries Disabled, and every admission point in the gateway refuses it.
+// Aliases resolve to their canonical id first, so callers may pass either form.
+func IsDisabled(providerID string) bool {
+	if providerID == "" {
+		return false
+	}
+	if cfg, ok := KnownProviders[ResolveAlias(providerID)]; ok {
+		return cfg.Disabled
+	}
+	return false
+}
+
 // GetProviderAlias returns the alias upstream publishes a provider under, ported
 // from the registry's uiAlias/alias. Providers without a registry alias are
 // published under their id (clinepass, nvidia, openrouter, openai) — exactly

@@ -59,7 +59,7 @@ func TestConnectionModelsErrorClassification(t *testing.T) {
 
 			connID := "conn-test"
 			if _, err := repo.RawDB().Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES
-				(?, 'antigravity', 'oauth', 'AG', 1, 1, '{"accessToken":"tok"}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`, connID); err != nil {
+				(?, 'gemini-cli', 'oauth', 'GC', 1, 1, '{"accessToken":"tok"}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`, connID); err != nil {
 				t.Fatalf("failed to seed connection: %v", err)
 			}
 

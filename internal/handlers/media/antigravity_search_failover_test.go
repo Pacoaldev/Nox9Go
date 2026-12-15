@@ -13,6 +13,7 @@ import (
 )
 
 func TestHandleSearch_AntigravityFailoverOnValidationRequired(t *testing.T) {
+	skipIfProviderDisabled(t, "antigravity")
 	var calls int
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++

@@ -5,7 +5,6 @@ import (
 	json "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"nox9go/proxy/internal/db"
@@ -241,7 +240,10 @@ func TestHandleGetConnectionModels_NonCompatibleRejected(t *testing.T) {
 	}
 }
 
-func TestHandleGetConnectionModels_Antigravity(t *testing.T) {
+// Antigravity is disabled in the registry, so its model import refuses before
+// the probe runs: the stored OAuth token would otherwise be sent to the
+// upstream the block exists to stay away from.
+func TestHandleGetConnectionModels_DisabledProviderRefused(t *testing.T) {
 	repo, cleanup := setupNodeTestDB(t)
 	defer cleanup()
 	router := setupTestRouter(repo)
@@ -252,49 +254,17 @@ func TestHandleGetConnectionModels_Antigravity(t *testing.T) {
 	}
 
 	calls := withProbeStub(t, func(_ int, p capturedProbe) (int, []byte, error) {
-		if !strings.Contains(p.url, ":fetchAvailableModels") {
-			t.Errorf("unexpected probe url %q", p.url)
-		}
-		if p.headers.Get("Authorization") != "Bearer ya29.fake" {
-			t.Errorf("unexpected auth %q", p.headers.Get("Authorization"))
-		}
-		fakeResp := `{
-			"models": {
-				"gemini-2.5-flash": {
-					"displayName": "Gemini 2.5 Flash",
-					"supportsImages": true,
-					"supportsThinking": true,
-					"isInternal": false
-				},
-				"chat_internal_1": {
-					"displayName": "Internal Chat",
-					"isInternal": true
-				}
-			}
-		}`
-		return http.StatusOK, []byte(fakeResp), nil
+		t.Errorf("disabled provider reached the upstream: %s", p.url)
+		return http.StatusOK, []byte(`{}`), nil
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/providers/conn-ag-test/models", nil)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d: %s", rec.Code, rec.Body.String())
 	}
-	var out struct {
-		Provider string           `json:"provider"`
-		Models   []map[string]any `json:"models"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if out.Provider != "antigravity" {
-		t.Errorf("expected antigravity, got %s", out.Provider)
-	}
-	if len(out.Models) != 1 || out.Models[0]["id"] != "gemini-2.5-flash" {
-		t.Fatalf("unexpected models: %v", out.Models)
-	}
-	if len(*calls) != 1 {
-		t.Fatalf("expected 1 probe call, got %d", len(*calls))
+	if len(*calls) != 0 {
+		t.Fatalf("expected no probe call, got %d", len(*calls))
 	}
 }

@@ -10,10 +10,6 @@ import (
 
 // InterceptedDomains maps tool names to their domains for DNS interception.
 var InterceptedDomains = map[string][]string{
-	"antigravity": {
-		"cloudcode-pa.googleapis.com",
-		"daily-cloudcode-pa.googleapis.com",
-	},
 	"codex": {
 		"chatgpt.com",
 		"api.chatgpt.com",

@@ -19,8 +19,6 @@ import (
 
 // toolDomains maps SNI hostname → handler function.
 var toolHandlers = map[string]func(http.ResponseWriter, *http.Request, []byte){
-	"cloudcode-pa.googleapis.com":       handlers.HandleAntigravity,
-	"daily-cloudcode-pa.googleapis.com": handlers.HandleAntigravity,
 	"chatgpt.com":                       handlers.HandleCodex,
 	"api.chatgpt.com":                   handlers.HandleCodex,
 	"api.githubcopilot.com":             handlers.HandleCopilot,

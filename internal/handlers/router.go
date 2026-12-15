@@ -18,6 +18,7 @@ import (
 	"nox9go/proxy/internal/handlerutil"
 	"nox9go/proxy/internal/middleware"
 	"nox9go/proxy/internal/observ"
+	"nox9go/proxy/internal/providers"
 	"nox9go/proxy/web"
 	"os"
 	"strings"
@@ -450,11 +451,22 @@ func SetupConsoleLogRoutes(r chi.Router, repo *db.Repo) {
 	})
 }
 
+// disabledProviderGate refuses a request whose provider the registry marks
+// Disabled before the handler can start an OAuth flow against the upstream.
+func disabledProviderGate(provider string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if providers.IsDisabled(provider) {
+			handlerutil.WriteJSONError(w, http.StatusForbidden, providers.DisabledProviderMessage)
+			return
+		}
+		next(w, r)
+	}
+}
+
 func mountOAuthRoutes(r interface {
 	Get(pattern string, handlerFn http.HandlerFunc)
 	Post(pattern string, handlerFn http.HandlerFunc)
-}, oauthH *oauth.OAuthHandler) {
-	r.Post("/api/oauth/{provider}/import", oauthH.HandleOAuthImport)
+}, oauthH *oauth.OAuthHandler) {	r.Post("/api/oauth/{provider}/import", oauthH.HandleOAuthImport)
 	r.Get("/api/oauth/kiro/social-authorize", oauthH.HandleOAuthKiroSocialAuthorize)
 	r.Post("/api/oauth/kiro/social-exchange", oauthH.HandleOAuthKiroSocialExchange)
 	r.Post("/api/oauth/kiro/import", oauthH.HandleKiroImport)
@@ -467,8 +479,8 @@ func mountOAuthRoutes(r interface {
 	r.Post("/api/oauth/freebuff/poll", oauthH.HandleFreebuffPoll)
 	r.Get("/api/oauth/freebuff/session", oauthH.HandleFreebuffSessionStatus)
 	r.Post("/api/oauth/freebuff/session/switch", oauthH.HandleFreebuffSessionSwitch)
-	r.Get("/api/oauth/antigravity/authorize", oauthH.HandleAntigravityAuthorize)
-	r.Post("/api/oauth/antigravity/exchange", oauthH.HandleAntigravityExchange)
+	r.Get("/api/oauth/antigravity/authorize", disabledProviderGate("antigravity", oauthH.HandleAntigravityAuthorize))
+	r.Post("/api/oauth/antigravity/exchange", disabledProviderGate("antigravity", oauthH.HandleAntigravityExchange))
 	r.Get("/api/oauth/cline/authorize", oauthH.HandleClineAuthorize)
 	r.Post("/api/oauth/cline/exchange", oauthH.HandleClineExchange)
 	r.Get("/api/oauth/pkce/authorize", oauthH.HandlePKCEAuthorize)

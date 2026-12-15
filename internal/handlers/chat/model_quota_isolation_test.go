@@ -31,7 +31,7 @@ func TestModelScoped429_DoesNotBlockUnrelatedModelsOnSameAccount(t *testing.T) {
 			"projectId": "test-proj-429",
 		},
 	})
-	if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES ('conn-multi', 'antigravity', 'oauth', 'Multi Model Conn', 1, 1, ?, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`, string(connData)); err != nil {
+	if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES ('conn-multi', 'gemini', 'oauth', 'Multi Model Conn', 1, 1, ?, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`, string(connData)); err != nil {
 		t.Fatalf("seed connection: %v", err)
 	}
 
@@ -41,7 +41,7 @@ func TestModelScoped429_DoesNotBlockUnrelatedModelsOnSameAccount(t *testing.T) {
 	// Send request to claude-sonnet-4-6 which returns 429 QUOTA_EXHAUSTED
 	body := []byte(`{"model":"claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}]}`)
 	rec := httptest.NewRecorder()
-	_ = h.handleAccountFallback(context.Background(), rec, "antigravity", "claude-sonnet-4-6", "", body, false, false, "/v1/chat/completions")
+	_ = h.handleAccountFallback(context.Background(), rec, "gemini", "claude-sonnet-4-6", "", body, false, false, "/v1/chat/completions")
 
 	// claude-sonnet-4-6 must be locked on conn-multi
 	locked, err := repo.IsConnectionModelLocked("conn-multi", "claude-sonnet-4-6")
@@ -66,8 +66,8 @@ func TestModelScoped429_DoesNotBlockUnrelatedModelsOnSameAccount(t *testing.T) {
 		t.Error("expected lastError to be recorded on connection for dashboard visibility")
 	}
 
-	// Next request for gemini-3.8-flash-high must be able to select conn-multi!
-	conn, _, err := h.getBestConnection("antigravity", "", nil, "gemini-3.8-flash-high")
+	// Next request for gemini-3.8-flash must be able to select conn-multi!
+	conn, _, err := h.getBestConnection("gemini", "", nil, "gemini-3.8-flash")
 	if err != nil {
 		t.Fatalf("getBestConnection for gemini failed: %v", err)
 	}
@@ -96,14 +96,14 @@ func TestComboFallback_ModelScoped429_PinsLockAndPreservesUnrelatedModel(t *test
 			"projectId": "test-proj-combo",
 		},
 	})
-	if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES ('conn-combo', 'antigravity', 'oauth', 'Combo AG Conn', 1, 1, ?, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`, string(connData)); err != nil {
+	if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES ('conn-combo', 'gemini', 'oauth', 'Combo AG Conn', 1, 1, ?, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`, string(connData)); err != nil {
 		t.Fatalf("seed connection: %v", err)
 	}
 
 	repo := db.NewRepo(database)
 	h := NewChatHandler(repo)
 
-	comboModels := []string{"antigravity/claude-sonnet-4-6", "antigravity/gemini-3.8-flash-high"}
+	comboModels := []string{"gemini/claude-sonnet-4-6", "gemini/gemini-3.8-flash"}
 	modelsJSON, _ := json.Marshal(comboModels)
 	if _, err := database.Exec(`INSERT INTO combos (id, name, kind, models, createdAt, updatedAt) VALUES ('combo-test', 'combo-test', 'fallback', ?, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`, string(modelsJSON)); err != nil {
 		t.Fatalf("seed combo: %v", err)
@@ -116,7 +116,7 @@ func TestComboFallback_ModelScoped429_PinsLockAndPreservesUnrelatedModel(t *test
 	}
 
 	// Call comboLockRetryable directly
-	h.comboLockRetryable(context.Background(), &excludeIDs, "conn-combo", "antigravity", "claude-sonnet-4-6", reqErr)
+	h.comboLockRetryable(context.Background(), &excludeIDs, "conn-combo", "gemini", "claude-sonnet-4-6", reqErr)
 
 	// 1. claude-sonnet-4-6 must be locked
 	locked, err := repo.IsConnectionModelLocked("conn-combo", "claude-sonnet-4-6")
@@ -138,8 +138,8 @@ func TestComboFallback_ModelScoped429_PinsLockAndPreservesUnrelatedModel(t *test
 		t.Error("expected status=error and lastError to be recorded in combo on model-scoped 429")
 	}
 
-	// 4. Next model gemini-3.8-flash-high must be able to select conn-combo!
-	conn, _, err := h.getBestConnection("antigravity", "", nil, "gemini-3.8-flash-high")
+	// 4. Next model gemini-3.8-flash must be able to select conn-combo!
+	conn, _, err := h.getBestConnection("gemini", "", nil, "gemini-3.8-flash")
 	if err != nil {
 		t.Fatalf("getBestConnection for gemini failed: %v", err)
 	}
@@ -168,7 +168,7 @@ func TestAccountScoped401_BlocksAllModelsOnSameAccount(t *testing.T) {
 			"projectId": "test-proj-401",
 		},
 	})
-	if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES ('conn-multi', 'antigravity', 'oauth', 'Multi Model Conn', 1, 1, ?, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`, string(connData)); err != nil {
+	if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES ('conn-multi', 'gemini', 'oauth', 'Multi Model Conn', 1, 1, ?, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`, string(connData)); err != nil {
 		t.Fatalf("seed connection: %v", err)
 	}
 
@@ -178,7 +178,7 @@ func TestAccountScoped401_BlocksAllModelsOnSameAccount(t *testing.T) {
 	// Send request that returns 401
 	body := []byte(`{"model":"claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}]}`)
 	rec := httptest.NewRecorder()
-	_ = h.handleAccountFallback(context.Background(), rec, "antigravity", "claude-sonnet-4-6", "", body, false, false, "/v1/chat/completions")
+	_ = h.handleAccountFallback(context.Background(), rec, "gemini", "claude-sonnet-4-6", "", body, false, false, "/v1/chat/completions")
 
 	// rateLimitedUntil MUST be set on conn-multi
 	var rawData string
@@ -188,7 +188,7 @@ func TestAccountScoped401_BlocksAllModelsOnSameAccount(t *testing.T) {
 	}
 
 	// getBestConnection for any other model must skip conn-multi
-	_, _, err := h.getBestConnection("antigravity", "", nil, "gemini-3.8-flash-high")
+	_, _, err := h.getBestConnection("gemini", "", nil, "gemini-3.8-flash")
 	if err == nil {
 		t.Error("expected getBestConnection to fail because account is cooling down")
 	}

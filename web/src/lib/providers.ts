@@ -211,6 +211,10 @@ export const PROVIDER_CATALOG: ProviderCatalogItem[] = [
     "alias": "ag",
     "color": "#F59E0B",
     "icon": "rocket_launch",
+    // Disabled server-side: the registry marks the provider Disabled because
+    // upstream bans the accounts it authenticates with. Hidden keeps it out of
+    // every picker; the API refuses any attempt to reach it.
+    "hidden": true,
     "website": "https://antigravity.google",
     "notice": {"signupUrl":"https://antigravity.google"},
     "noAuth": false,

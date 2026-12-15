@@ -161,6 +161,7 @@ func claudeBodyWithImage(model string) string {
 // A combo whose only model has no vision must hand an image request to the
 // vision adapter model instead of the text-only model inside the combo.
 func TestVisionComboFallback_ChatCompletions_SwitchesToAdapter(t *testing.T) {
+	skipIfProviderDisabled(t, "antigravity")
 	f := newVisionComboFixture(t)
 
 	rec := httptest.NewRecorder()
@@ -183,6 +184,7 @@ func TestVisionComboFallback_ChatCompletions_SwitchesToAdapter(t *testing.T) {
 
 // Same switch on the Anthropic /v1/messages lane.
 func TestVisionComboFallback_Messages_SwitchesToAdapter(t *testing.T) {
+	skipIfProviderDisabled(t, "antigravity")
 	f := newVisionComboFixture(t)
 
 	rec := httptest.NewRecorder()
