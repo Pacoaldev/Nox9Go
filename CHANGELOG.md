@@ -1,4 +1,12 @@
 # Changelog
+## [1.2.3] - Unreleased
+### Fixes
+- **The Semantic Cache empty state explains why it can stay at zero.** (`web/src/components/CacheAnalyticsView.svelte`, `web/public/i18n/literals/es.json`)
+  - **Symptom** — an install whose traffic is all streaming showed `0` memory entries, `0.0%` hit rate and no cached entries, which reads as a broken cache.
+  - **Root cause** — the semantic cache only stores non-streaming chat completions (`internal/handlers/chat/chat.go`), so streaming traffic never creates an entry and the panel stayed empty without saying why.
+  - **Change** — the Cached Entries empty state now adds a second line: `Only non-streaming chat completions are cached; streaming requests bypass the cache.`, with its Spanish literal in `es.json`.
+  - **Verified** — `bun run ratchet:svelte` at 0 unresolved identifiers and the 35-error baseline; one non-streaming `POST /v1/chat/completions` produced an entry, one streaming request produced none.
+
 
 ## [1.2.2] - 2026-12-15
 

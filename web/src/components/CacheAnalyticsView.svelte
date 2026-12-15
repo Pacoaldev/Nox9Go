@@ -738,7 +738,10 @@
         </div>
       {:else if entries.length === 0}
         <div class="py-12 text-center text-xs text-text-subtle">
-          No cached entries found.
+          <p>No cached entries found.</p>
+          <p class="mt-1 text-[11px]">
+            Only non-streaming chat completions are cached; streaming requests bypass the cache.
+          </p>
         </div>
       {:else}
         <div class="overflow-x-auto">

@@ -953,6 +953,7 @@
   "Online": "En línea",
   "Only for temporary (ASIA…) keys": "Solo para claves temporales (ASIA…)",
   "Only letters, numbers, -, _ and . allowed": "Solo se permiten letras, números, -, _ y .",
+  "Only non-streaming chat completions are cached; streaming requests bypass the cache.": "Solo se cachean las respuestas no-streaming; las peticiones streaming no pasan por la caché.",
   "Open": "Abierto",
   "Open Dashboard": "Abrir panel",
   "Open Headroom Dashboard": "Abrir panel de Headroom",
