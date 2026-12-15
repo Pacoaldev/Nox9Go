@@ -42,6 +42,10 @@
   // the chart and the numbers beside it never described the same period.
   let period = $state<Period>('24h')
   let autoRefresh = $state(false)
+  // Hovered trend bucket index. The tooltip renders outside the horizontally
+  // scrollable bar strip: an absolutely positioned child of an `overflow-x-auto`
+  // container is clipped on both axes, which hid the tooltip completely.
+  let hoveredTrendIdx = $state<number | null>(null)
   let refreshTimer: ReturnType<typeof setInterval> | null = null
 
   // Semantic entries state
@@ -423,27 +427,39 @@
           No cache activity recorded in the {periodLabel(period).toLowerCase()}.
         </div>
       {:else}
-        <div class="h-44 w-full flex items-end gap-1.5 pt-4 overflow-x-auto">
-          {#each stats.trend as pt}
-            {@const heightPct = Math.max(8, Math.round((pt.requests / maxTrendRequests) * 100))}
-            {@const cachedRatio = pt.requests > 0 ? (pt.cachedRequests / pt.requests) * 100 : 0}
-            <div class="flex-1 min-w-[20px] h-full flex flex-col justify-end items-center group relative">
-              <!-- Tooltip -->
-              <div class="absolute bottom-full mb-2 hidden group-hover:flex flex-col items-center z-20 pointer-events-none">
-                <div class="rounded-lg bg-surface-3 border border-border p-2 text-[11px] shadow-lg whitespace-nowrap text-text-main">
-                  <div class="font-semibold text-text-muted">{pt.timestamp.replace('T', ' ').replace(':00:00Z', ':00')}</div>
-                  <div class="mt-1 flex items-center justify-between gap-3">
-                    <span>Total Req:</span> <span class="font-bold">{pt.requests}</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-3 text-emerald-500">
-                    <span>Cached Req:</span> <span class="font-bold">{pt.cachedRequests}</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-3 text-cyan-400">
-                    <span>Cached Tokens:</span> <span class="font-bold">{pt.cachedTokens.toLocaleString()}</span>
-                  </div>
+        <div class="relative">
+          {#if hoveredTrendIdx !== null && stats.trend[hoveredTrendIdx]}
+            {@const hp = stats.trend[hoveredTrendIdx]}
+            {@const leftPct = ((hoveredTrendIdx + 0.5) / stats.trend.length) * 100}
+            <div
+              class="pointer-events-none absolute top-0 z-20 -translate-x-1/2"
+              style="left: clamp(6.5rem, {leftPct}%, calc(100% - 6.5rem))"
+            >
+              <div class="w-52 rounded-lg bg-surface-3 border border-border p-2 text-[11px] shadow-lg text-text-main">
+                <div class="font-semibold text-text-muted">{hp.timestamp.replace('T', ' ').replace(':00:00Z', ':00')}</div>
+                <div class="mt-1 flex items-center justify-between gap-3">
+                  <span>Total Req:</span> <span class="font-bold">{hp.requests}</span>
+                </div>
+                <div class="flex items-center justify-between gap-3 text-emerald-500">
+                  <span>Cached Req:</span> <span class="font-bold">{hp.cachedRequests}</span>
+                </div>
+                <div class="flex items-center justify-between gap-3 text-cyan-400">
+                  <span>Cached Tokens:</span> <span class="font-bold">{hp.cachedTokens.toLocaleString()}</span>
                 </div>
               </div>
+            </div>
+          {/if}
 
+          <div class="h-44 w-full flex items-end gap-1.5 pt-4 overflow-x-auto">
+          {#each stats.trend as pt, i}
+            {@const heightPct = Math.max(8, Math.round((pt.requests / maxTrendRequests) * 100))}
+            {@const cachedRatio = pt.requests > 0 ? (pt.cachedRequests / pt.requests) * 100 : 0}
+            <div
+              class="flex-1 min-w-[20px] h-full flex flex-col justify-end items-center group relative"
+              role="presentation"
+              onmouseenter={() => (hoveredTrendIdx = i)}
+              onmouseleave={() => (hoveredTrendIdx = null)}
+            >
               <!-- Bar visual -->
               <div
                 class="w-full rounded-t transition-all duration-300 relative overflow-hidden bg-primary/20 hover:bg-primary/30"
@@ -457,6 +473,7 @@
               </div>
             </div>
           {/each}
+          </div>
         </div>
         <div class="flex items-center justify-between text-[11px] text-text-subtle mt-2 pt-2 border-t border-border-subtle">
           <div class="flex items-center gap-4">
