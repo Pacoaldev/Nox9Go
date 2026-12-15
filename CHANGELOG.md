@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.2.2] - Unreleased
+## [1.2.2] - 2026-12-15
 
 ### Removed
 - **The Antigravity provider is retired from the gateway: upstream is banning the accounts it authenticates with.** (`internal/providers/providers.go`, `internal/providers/aliases.go`, `internal/handlers/chat/resolution.go`, `internal/handlers/chat/connections.go`, `internal/handlers/dashboard/connections.go`, `internal/handlers/router.go`, `internal/mitm/dns.go`, `web/src/components/CliToolsView.svelte`)
