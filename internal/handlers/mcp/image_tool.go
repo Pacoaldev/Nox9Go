@@ -24,9 +24,10 @@ type ImageLane interface {
 
 // dedicatedImageProviders is the preference order of the providers that have a
 // dedicated image executor and a catalogued image model
-// (internal/handlers/media: antigravity, codex, cloudflare-ai, replicate),
-// aliases included.
-var dedicatedImageProviders = []string{"antigravity", "ag", "codex", "cx", "cloudflare-ai", "cf", "replicate"}
+// (internal/handlers/media: codex, cloudflare-ai, replicate), aliases included.
+// A retired provider is not listed: its lane is closed, so listing it would
+// only make the tool spend a candidate slot on a refusal.
+var dedicatedImageProviders = []string{"codex", "cx", "cloudflare-ai", "cf", "replicate"}
 
 // openAIShapedImageProviders is the preference order of the providers that
 // answer /v1/images/generations through the shared OpenAI-compatible adapter
@@ -59,7 +60,7 @@ type imageCandidate struct {
 func imageTool() Tool {
 	return Tool{
 		Name:        "generate_image",
-		Description: "Generate an image from a text prompt using one of the gateway's active image-capable provider connections. Dedicated executors are tried first (antigravity, codex, cloudflare-ai, replicate), then the providers that answer the OpenAI-shaped images endpoint (openai, minimax, openrouter, recraft, vercel-ai-gateway, xai, sensenova). Falls through to the next capable provider when one fails. This spends the provider's own quota.",
+		Description: "Generate an image from a text prompt using one of the gateway's active image-capable provider connections. Dedicated executors are tried first (codex, cloudflare-ai, replicate), then the providers that answer the OpenAI-shaped images endpoint (openai, minimax, openrouter, recraft, vercel-ai-gateway, xai, sensenova). Falls through to the next capable provider when one fails. This spends the provider's own quota.",
 		InputSchema: map[string]any{
 			"type":     "object",
 			"required": []string{"prompt"},

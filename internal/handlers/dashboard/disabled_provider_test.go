@@ -5,6 +5,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"nox9go/proxy/internal/providers"
 )
 
 // The dashboard must not create, validate or list connections for a disabled
@@ -45,6 +50,36 @@ func TestHandleValidateProvider_RefusesDisabledProvider(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403: %s", rec.Code, rec.Body.String())
+	}
+}
+
+// A stored row for a retired provider still carries an access token. The quota
+// read must refuse it before a fetcher or a token refresh spends that
+// credential upstream.
+func TestHandleGetConnectionUsage_RefusesDisabledProvider(t *testing.T) {
+	repo := newUsageTestRepo(t)
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, provider := range []string{"antigravity", "ag"} {
+		t.Run(provider, func(t *testing.T) {
+			connID := "ag-conn-" + provider
+			if _, err := repo.RawDB().Exec(
+				`INSERT INTO providerConnections (id, provider, authType, isActive, data, createdAt, updatedAt)
+				 VALUES (?, ?, 'oauth', 1, '{"accessToken":"tok","projectId":"p"}', ?, ?)`,
+				connID, provider, now, now); err != nil {
+				t.Fatalf("seed connection: %v", err)
+			}
+			h := NewDashboardHandler(repo)
+			r := chi.NewRouter()
+			r.Get("/api/usage/{connectionId}", h.HandleGetConnectionUsage)
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/usage/"+connID, nil))
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403: %s", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), providers.DisabledProviderMessage) {
+				t.Errorf("body = %s, want %q", rec.Body.String(), providers.DisabledProviderMessage)
+			}
+		})
 	}
 }
 

@@ -22,7 +22,7 @@
 
   let formData = $state<Settings>({})
   let isSaving = $state(false)
-  let resetProvider = $state('antigravity')
+  let resetProvider = $state('freebuff')
   let isResetting = $state(false)
 
   $effect(() => {
@@ -245,7 +245,6 @@
           bind:value={resetProvider}
           class="flex-1 px-3 py-2 rounded-lg bg-bg border border-border font-code text-xs text-text-main focus:outline-none focus:border-brand-500"
         >
-          <option value="antigravity">antigravity (Google AI)</option>
           <option value="freebuff">freebuff (Codebuff)</option>
           <option value="clinepass">clinepass</option>
           <option value="deepseek">deepseek</option>

@@ -606,6 +606,12 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 		r.Post("/admin/health/reset", func(w http.ResponseWriter, r *http.Request) {
 			provider := r.URL.Query().Get("provider")
 			model := r.URL.Query().Get("model")
+			// A retired provider keeps no live lane to unlock, so the reset is
+			// refused like every other door that names it.
+			if providers.IsDisabled(provider) {
+				handlerutil.WriteJSONError(w, http.StatusForbidden, providers.DisabledProviderMessage)
+				return
+			}
 			if err := repo.ResetProviderHealth(provider, model); err != nil {
 				handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 				return

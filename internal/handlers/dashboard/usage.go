@@ -69,6 +69,13 @@ func (h *DashboardHandler) HandleGetConnectionUsage(w http.ResponseWriter, r *ht
 		handlerutil.WriteJSONError(w, http.StatusNotFound, "connection not found")
 		return
 	}
+	// A stored row for a retired provider still carries credentials, and the
+	// fetchers below spend them upstream: refuse the read here, where every
+	// quota path converges, before any refresh or fetch starts.
+	if providers.IsDisabled(conn.Provider) {
+		handlerutil.WriteJSONError(w, http.StatusForbidden, providers.DisabledProviderMessage)
+		return
+	}
 
 	var data map[string]any
 	if conn.Data != "" {

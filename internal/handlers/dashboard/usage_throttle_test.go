@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"nox9go/proxy/internal/fetchgate"
+	"nox9go/proxy/internal/providers"
 )
 
 // usageFetchGap is the floor these tests assert on. The production gate is
@@ -160,6 +161,11 @@ func TestHandleGetConnectionUsage_SpacesBurstAcrossConnections(t *testing.T) {
 // has to cover it too: it is the provider in the #30 report, and one read
 // costs two RPCs.
 func TestHandleGetConnectionUsage_SpacesAntigravityBurst(t *testing.T) {
+	// The provider is retired and its quota read is refused at the door, so the
+	// pacing rule this test pins has no live lane to exercise.
+	if providers.IsDisabled("antigravity") {
+		t.Skip("antigravity is disabled: its quota read is refused")
+	}
 	fastQuotaGate(t)
 
 	rec := &hitRecorder{}

@@ -116,30 +116,30 @@ func TestGenerateImageAnswerShapes(t *testing.T) {
 			arguments: `{"prompt":"a lighthouse at dusk"}`,
 			answers:   []laneAnswer{{Status: http.StatusOK, Body: `{"data":[{"b64_json":"iVBORw0KGgo="}]}`}},
 			wantImage: "iVBORw0KGgo=",
-			wantText:  []string{"antigravity", "gemini-3.1-flash-image", "conn-ag"},
-			wantBody:  map[string]any{"model": "antigravity/gemini-3.1-flash-image", "prompt": "a lighthouse at dusk"},
+			wantText:  []string{"cloudflare-ai", "@cf/black-forest-labs/flux-2-klein-9b", "conn-cf"},
+			wantBody:  map[string]any{"model": "cloudflare-ai/@cf/black-forest-labs/flux-2-klein-9b", "prompt": "a lighthouse at dusk"},
 		},
 		{
 			name:      "url-only answer is returned as text",
 			arguments: `{"prompt":"a lighthouse at dawn"}`,
 			answers:   []laneAnswer{{Status: http.StatusOK, Body: `{"data":[{"url":"https://images.example.test/lh.png"}]}`}},
 			wantText:  []string{"https://images.example.test/lh.png"},
-			wantBody:  map[string]any{"model": "antigravity/gemini-3.1-flash-image"},
+			wantBody:  map[string]any{"model": "cloudflare-ai/@cf/black-forest-labs/flux-2-klein-9b"},
 		},
 		{
 			name:      "size and n are forwarded only when the caller supplied them",
 			arguments: `{"prompt":"a lighthouse","size":"1024x1024","n":2}`,
 			answers:   []laneAnswer{{Status: http.StatusOK, Body: `{"data":[{"b64_json":"iVBORw0KGgo="}]}`}},
 			wantImage: "iVBORw0KGgo=",
-			wantText:  []string{"antigravity"},
-			wantBody:  map[string]any{"model": "antigravity/gemini-3.1-flash-image", "size": "1024x1024", "n": float64(2)},
+			wantText:  []string{"cloudflare-ai"},
+			wantBody:  map[string]any{"model": "cloudflare-ai/@cf/black-forest-labs/flux-2-klein-9b", "size": "1024x1024", "n": float64(2)},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newTestRepo(t)
-			seedConnection(t, repo, "conn-ag", "antigravity")
+			seedConnection(t, repo, "conn-cf", "cloudflare-ai")
 			lane := &fakeImageLane{answers: tt.answers}
 			h := NewHandler(repo, nil, lane)
 
@@ -157,8 +157,8 @@ func TestGenerateImageAnswerShapes(t *testing.T) {
 			if call.ContentType != "application/json" {
 				t.Errorf("Content-Type = %q, want application/json", call.ContentType)
 			}
-			if call.ConnectionID != "conn-ag" {
-				t.Errorf("x-connection-id = %q, want conn-ag", call.ConnectionID)
+			if call.ConnectionID != "conn-cf" {
+				t.Errorf("x-connection-id = %q, want conn-cf", call.ConnectionID)
 			}
 			for key, want := range tt.wantBody {
 				if got := call.Body[key]; got != want {
@@ -214,8 +214,8 @@ func TestGenerateImageAnswerShapes(t *testing.T) {
 // does not end the call.
 func TestGenerateImageFallsThroughToNextCandidate(t *testing.T) {
 	repo := newTestRepo(t)
-	seedConnection(t, repo, "conn-ag", "antigravity")
 	seedConnection(t, repo, "conn-cx", "codex")
+	seedConnection(t, repo, "conn-cf", "cloudflare-ai")
 	lane := &fakeImageLane{answers: []laneAnswer{
 		{Status: http.StatusBadGateway, Body: `{"error":{"message":"upstream said no"}}`},
 		{Status: http.StatusOK, Body: `{"data":[{"b64_json":"ZmFsbGJhY2s="}]}`},
@@ -229,8 +229,8 @@ func TestGenerateImageFallsThroughToNextCandidate(t *testing.T) {
 	if len(lane.calls) != 2 {
 		t.Fatalf("lane saw %d calls, want 2 (one per candidate): %+v", len(lane.calls), lane.calls)
 	}
-	if lane.calls[0].ConnectionID != "conn-ag" || lane.calls[1].ConnectionID != "conn-cx" {
-		t.Fatalf("candidate order = %q then %q, want conn-ag then conn-cx",
+	if lane.calls[0].ConnectionID != "conn-cx" || lane.calls[1].ConnectionID != "conn-cf" {
+		t.Fatalf("candidate order = %q then %q, want conn-cx then conn-cf",
 			lane.calls[0].ConnectionID, lane.calls[1].ConnectionID)
 	}
 
@@ -238,7 +238,7 @@ func TestGenerateImageFallsThroughToNextCandidate(t *testing.T) {
 	for _, block := range res.Content {
 		all += block.Text + "\n"
 	}
-	if !strings.Contains(all, "conn-cx") {
+	if !strings.Contains(all, "conn-cf") {
 		t.Errorf("success text %q does not name the connection that produced the image", all)
 	}
 	for _, block := range res.Content {
@@ -252,7 +252,6 @@ func TestGenerateImageFallsThroughToNextCandidate(t *testing.T) {
 // one candidate, that model, and no connection pinned by the tool.
 func TestGenerateImageExplicitModelSendsExactlyThatModel(t *testing.T) {
 	repo := newTestRepo(t)
-	seedConnection(t, repo, "conn-ag", "antigravity")
 	lane := &fakeImageLane{answers: []laneAnswer{{Status: http.StatusOK, Body: `{"data":[{"b64_json":"iVBORw0KGgo="}]}`}}}
 	h := NewHandler(repo, nil, lane)
 
@@ -317,8 +316,8 @@ func TestGenerateImageToolErrors(t *testing.T) {
 		{
 			name: "every candidate fails",
 			providers: []struct{ id, provider string }{
-				{"conn-ag", "antigravity"},
 				{"conn-cx", "codex"},
+				{"conn-cf", "cloudflare-ai"},
 			},
 			answers: []laneAnswer{
 				{Status: http.StatusBadGateway, Body: `{"error":{"message":"first candidate down"}}`},
@@ -537,7 +536,7 @@ func TestGenerateImageNoCandidateMessageNamesConnectableProviders(t *testing.T) 
 	}
 	msg := res.Content[0].Text
 	for _, want := range []string{
-		"antigravity", "codex", "cloudflare-ai",
+		"codex", "cloudflare-ai",
 		"openai", "minimax", "openrouter", "recraft", "xai", "sensenova",
 	} {
 		if !strings.Contains(msg, want) {
@@ -559,14 +558,12 @@ func TestGenerateImageNoCandidateMessageNamesConnectableProviders(t *testing.T) 
 // and cannot spend the fallback lane's share.
 func TestGenerateImageFallbackLaneSurvivesFailingDedicatedProviders(t *testing.T) {
 	repo := newTestRepo(t)
-	seedConnection(t, repo, "conn-ag", "antigravity")
 	seedConnection(t, repo, "conn-cx", "codex")
 	seedConnection(t, repo, "conn-cf-a", "cloudflare-ai")
 	seedConnection(t, repo, "conn-cf-b", "cloudflare-ai")
 	seedConnection(t, repo, "conn-cf-c", "cloudflare-ai")
 	seedConnection(t, repo, "conn-sn", "sensenova")
 	lane := &fakeImageLane{answers: []laneAnswer{
-		{Status: http.StatusBadGateway, Body: `{"error":{"message":"antigravity down"}}`},
 		{Status: http.StatusBadGateway, Body: `{"error":{"message":"codex down"}}`},
 		{Status: http.StatusBadGateway, Body: `{"error":{"message":"cloudflare down"}}`},
 		{Status: http.StatusOK, Body: `{"data":[{"b64_json":"c2Vuc2Vub3Zh"}]}`},
@@ -578,7 +575,7 @@ func TestGenerateImageFallbackLaneSurvivesFailingDedicatedProviders(t *testing.T
 		t.Fatalf("result is a tool error after reaching the fallback lane: %+v", res.Content)
 	}
 
-	wantConnections := []string{"conn-ag", "conn-cx", "conn-cf-a", "conn-sn"}
+	wantConnections := []string{"conn-cx", "conn-cf-a", "conn-sn"}
 	if len(lane.calls) != len(wantConnections) {
 		t.Fatalf("lane saw %d calls, want %d: %+v", len(lane.calls), len(wantConnections), callsConnections(lane.calls))
 	}
@@ -587,7 +584,7 @@ func TestGenerateImageFallbackLaneSurvivesFailingDedicatedProviders(t *testing.T
 			t.Errorf("candidate %d used connection %q, want %q (%v)", i, got, want, callsConnections(lane.calls))
 		}
 	}
-	if got := lane.calls[3].Body["model"]; got != "sensenova/sensenova-u1.5-lite" {
+	if got := lane.calls[2].Body["model"]; got != "sensenova/sensenova-u1.5-lite" {
 		t.Errorf("fallback model = %v, want sensenova/sensenova-u1.5-lite", got)
 	}
 	found := false
@@ -601,11 +598,36 @@ func TestGenerateImageFallbackLaneSurvivesFailingDedicatedProviders(t *testing.T
 	}
 }
 
+// The retired provider keeps no image lane: a stored connection for it must
+// never become a candidate, and neither the tool description nor the refusal
+// may name it to an MCP client.
+func TestGenerateImageNeverOffersRetiredProvider(t *testing.T) {
+	repo := newTestRepo(t)
+	seedConnection(t, repo, "conn-ag", "antigravity")
+	seedConnection(t, repo, "conn-ag-alias", "ag")
+	lane := &fakeImageLane{}
+	h := NewHandler(repo, nil, lane)
+
+	res := callToolResult(t, h, "generate_image", `{"prompt":"a red cube"}`)
+	if !res.IsError {
+		t.Fatalf("result = %+v, want a tool-level error", res)
+	}
+	if len(lane.calls) != 0 {
+		t.Fatalf("lane saw %d calls, want none: %v", len(lane.calls), callsConnections(lane.calls))
+	}
+	if msg := res.Content[0].Text; strings.Contains(strings.ToLower(msg), "antigravity") {
+		t.Errorf("refusal names the retired provider: %s", msg)
+	}
+	if desc := imageTool().Description; strings.Contains(strings.ToLower(desc), "antigravity") {
+		t.Errorf("tool description names the retired provider: %s", desc)
+	}
+}
+
 // TestGenerateImagePrefersDedicatedLane pins that widening the set did not make
 // the generic lane win: a working dedicated connection is still asked first.
 func TestGenerateImagePrefersDedicatedLane(t *testing.T) {
 	repo := newTestRepo(t)
-	seedConnection(t, repo, "conn-ag", "antigravity")
+	seedConnection(t, repo, "conn-cx", "codex")
 	seedConnection(t, repo, "conn-sn", "sensenova")
 	lane := &fakeImageLane{answers: []laneAnswer{{Status: http.StatusOK, Body: `{"data":[{"b64_json":"iVBORw0KGgo="}]}`}}}
 	h := NewHandler(repo, nil, lane)
@@ -617,8 +639,8 @@ func TestGenerateImagePrefersDedicatedLane(t *testing.T) {
 	if len(lane.calls) != 1 {
 		t.Fatalf("lane saw %d calls, want 1 (the dedicated candidate answers): %v", len(lane.calls), callsConnections(lane.calls))
 	}
-	if got := lane.calls[0].ConnectionID; got != "conn-ag" {
-		t.Errorf("first candidate used connection %q, want conn-ag", got)
+	if got := lane.calls[0].ConnectionID; got != "conn-cx" {
+		t.Errorf("first candidate used connection %q, want conn-cx", got)
 	}
 }
 

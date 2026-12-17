@@ -34,9 +34,9 @@ describe('pickerData', () => {
     const connections: ProviderConnection[] = [
       {
         id: 'conn-1',
-        provider: 'antigravity',
+        provider: 'claude',
         authType: 'oauth',
-        name: 'My Antigravity',
+        name: 'My Claude',
         email: null,
         priority: 1,
         isActive: 1,
@@ -46,9 +46,9 @@ describe('pickerData', () => {
       },
       {
         id: 'conn-2',
-        provider: 'claude',
+        provider: 'codex',
         authType: 'oauth',
-        name: 'My Claude',
+        name: 'My Codex',
         email: null,
         priority: 1,
         isActive: 0,
@@ -60,15 +60,15 @@ describe('pickerData', () => {
 
     const groups = resolveModelPickerGroups(connections, [])
 
-    const agGroup = groups.find((g) => g.id === 'antigravity')
-    assert.ok(agGroup)
-    assert.ok(agGroup.models.length > 0)
-    assert.strictEqual(agGroup.models[0].value.startsWith('ag/'), true)
-
     const ccGroup = groups.find((g) => g.id === 'claude')
+    assert.ok(ccGroup)
+    assert.ok(ccGroup.models.length > 0)
+    assert.strictEqual(ccGroup.models[0].value.startsWith('cc/'), true)
+
+    const cxGroup = groups.find((g) => g.id === 'codex')
     // Deliberate NOX9GO divergence from upstream (ModelSelectModal.js):
     // an inactive connection is not selectable in this picker.
-    assert.strictEqual(ccGroup, undefined)
+    assert.strictEqual(cxGroup, undefined)
 
     // When active connections exist, unconnected noAuth providers stay hidden
     const ocGroup = groups.find((g) => g.id === 'opencode')
@@ -99,7 +99,7 @@ describe('pickerData', () => {
     assert.strictEqual(disabledNoAuthGroups.find((g) => g.id === 'opencode'), undefined)
   })
 
-  it('includes custom models with display names and respects prefix-qualified disabledModels', () => {
+  it('never offers a retired provider even when one of its connections is active', () => {
     const connections: ProviderConnection[] = [
       {
         id: 'conn-ag',
@@ -115,33 +115,54 @@ describe('pickerData', () => {
       },
     ]
 
+    const groups = resolveModelPickerGroups(connections, [])
+
+    assert.strictEqual(groups.find((g) => g.id === 'antigravity'), undefined)
+  })
+
+  it('includes custom models with display names and respects prefix-qualified disabledModels', () => {
+    const connections: ProviderConnection[] = [
+      {
+        id: 'conn-oc',
+        provider: 'opencode',
+        authType: 'apikey',
+        name: 'My OpenCode',
+        email: null,
+        priority: 1,
+        isActive: 1,
+        data: '{}',
+        createdAt: '',
+        updatedAt: '',
+      },
+    ]
+
     const groups = resolveModelPickerGroups(connections, [], {
       customModels: [
         {
-          providerAlias: 'ag',
+          providerAlias: 'oc',
           id: 'gemini-4-carbon-medium',
           name: 'Gemini 4 Carbon (Medium)',
           type: 'llm',
         },
         {
-          providerAlias: 'antigravity',
+          providerAlias: 'opencode',
           id: 'gemini-4-hydrogen-medium',
           name: 'Gemini 4 Hydrogen (Medium)',
           type: 'llm',
         },
       ],
       disabledModels: {
-        ag: ['ag/gemini-4-hydrogen-medium'],
+        oc: ['oc/gemini-4-hydrogen-medium'],
       },
     })
 
-    const agGroup = groups.find((g) => g.id === 'antigravity')
-    assert.ok(agGroup)
-    const carbon = agGroup.models.find((m) => m.id === 'gemini-4-carbon-medium')
+    const ocGroup = groups.find((g) => g.id === 'opencode')
+    assert.ok(ocGroup)
+    const carbon = ocGroup.models.find((m) => m.id === 'gemini-4-carbon-medium')
     assert.ok(carbon, 'custom model with display name must be included')
-    assert.strictEqual(carbon.value, 'ag/gemini-4-carbon-medium')
+    assert.strictEqual(carbon.value, 'oc/gemini-4-carbon-medium')
     assert.strictEqual(
-      agGroup.models.some((m) => m.id === 'gemini-4-hydrogen-medium'),
+      ocGroup.models.some((m) => m.id === 'gemini-4-hydrogen-medium'),
       false,
       'prefix-qualified disabled model must be excluded'
     )
@@ -341,9 +362,9 @@ describe('pickerData', () => {
       [
         {
           id: 'conn-1',
-          provider: 'antigravity',
-          authType: 'oauth',
-          name: 'AG',
+          provider: 'gemini',
+          authType: 'apikey',
+          name: 'Gemini',
           email: null,
           priority: 1,
           isActive: 1,

@@ -16,6 +16,7 @@ import (
 	"nox9go/proxy/internal/auth"
 	"nox9go/proxy/internal/db"
 	"nox9go/proxy/internal/dbtest"
+	"nox9go/proxy/internal/providers"
 )
 
 func setupTestDB(t *testing.T) (*sql.DB, func()) {
@@ -552,5 +553,38 @@ func TestSetupServerRouter_MCPServesWithCLIToken(t *testing.T) {
 	body := strings.TrimSpace(rec.Body.String())
 	if !strings.Contains(body, `"jsonrpc":"2.0"`) || !strings.Contains(body, `"result"`) {
 		t.Errorf("body = %s, want a JSON-RPC ping result", body)
+	}
+}
+
+// The health reset is an admin door like any other: a retired provider has no
+// live lane to unlock, so the reset is refused, while a live provider still
+// resets as before.
+func TestSetupServerRouter_AdminHealthResetRefusesDisabledProvider(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+
+	repo := db.NewRepo(database)
+	r := chi.NewRouter()
+	SetupServerRouter(r, repo, nil)
+
+	for _, provider := range []string{"antigravity", "ag"} {
+		req := httptest.NewRequest(http.MethodPost, "/admin/health/reset?provider="+provider, nil)
+		req.Header.Set(auth.CLITokenHeader, auth.CLIToken())
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("%s: status = %d, want 403: %s", provider, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), providers.DisabledProviderMessage) {
+			t.Errorf("%s: body = %s, want %q", provider, rec.Body.String(), providers.DisabledProviderMessage)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/admin/health/reset?provider=openai", nil)
+	req.Header.Set(auth.CLITokenHeader, auth.CLIToken())
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("openai: status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 }
