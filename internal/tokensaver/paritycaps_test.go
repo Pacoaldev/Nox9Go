@@ -40,11 +40,13 @@ func TestParityCaps_DropsNoiseDirsFromTree(t *testing.T) {
 
 	got := CompressTextWithCommand(input, "tree", cfg)
 
-	if contains(got, "node_modules") || contains(got, ".cache") {
-		t.Errorf("tree output kept noise path; got:\n%s", got)
+	// Upstream ls.js keeps a noise directory visible by name and skips only
+	// its contents, so the reader still sees the directory exists.
+	if !contains(got, "node_modules") || !contains(got, ".cache") {
+		t.Errorf("tree output dropped a noise directory name; got:\n%s", got)
 	}
 	if contains(got, "pkg/index.js") {
-		t.Errorf("tree output kept an orphan child of a dropped node; got:\n%s", got)
+		t.Errorf("tree output kept an orphan child of a noise node; got:\n%s", got)
 	}
 	if !contains(got, "a.ts") {
 		t.Errorf("tree output dropped real path; got:\n%s", got)
@@ -129,24 +131,19 @@ func buildGitStatus(changed, untracked int) string {
 	return b.String()
 }
 
-func TestParityCaps_GitStatusCapsFilesPerSection(t *testing.T) {
+// Upstream removed STATUS_MAX_FILES and STATUS_MAX_UNTRACKED: a status listing
+// keeps every file, because the omitted entry is the file the agent must act on.
+func TestParityCaps_GitStatusIsNotCapped(t *testing.T) {
 	cfg := DefaultRTKConfig()
 	got := CompressTextWithCommand(buildGitStatus(15, 12), "git status", cfg)
 
-	if !contains(got, "src/f9.ts") {
-		t.Errorf("status dropped a file inside the %d-file cap; got:\n%s", StatusMaxFiles, got)
+	for _, want := range []string{"src/f0.ts", "src/f14.ts", "u0.ts", "u11.ts"} {
+		if !contains(got, want) {
+			t.Errorf("status dropped %q; got:\n%s", want, got)
+		}
 	}
-	if contains(got, "src/f10.ts") {
-		t.Errorf("status kept file past the %d-file cap; got:\n%s", StatusMaxFiles, got)
-	}
-	if !contains(got, "5 more files") {
-		t.Errorf("status did not report the 5 omitted changed files; got:\n%s", got)
-	}
-	if contains(got, "u10.ts") {
-		t.Errorf("status kept untracked file past the %d-file cap; got:\n%s", StatusMaxUntracked, got)
-	}
-	if !contains(got, "2 more files") {
-		t.Errorf("status did not report the 2 omitted untracked files; got:\n%s", got)
+	if contains(got, "more files") {
+		t.Errorf("status still reports an omission; got:\n%s", got)
 	}
 	if !contains(got, "On branch main") || !contains(got, "Untracked files:") {
 		t.Errorf("status lost its headings; got:\n%s", got)

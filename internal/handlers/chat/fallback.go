@@ -1389,6 +1389,11 @@ func (h *ChatHandler) applyTokenSavers(ctx context.Context, body []byte, claudeN
 				out = next
 			}
 		}
+		if pairs := h.TokenSaver.SystemPromptPairs(); len(pairs) > 0 {
+			if next, did := tokensaver.InjectExamplePairs(out, pairs); did {
+				out = next
+			}
+		}
 	}
 	return out, origTokens, savedTokens, savedPct
 }

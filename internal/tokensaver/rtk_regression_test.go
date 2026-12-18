@@ -174,75 +174,42 @@ func TestRTK_TruncationKeepsTheDiagnosticLine(t *testing.T) {
 	}
 }
 
-// The diagnostics that survive a truncation are the ones the severity
-// vocabulary names. A line that is not one is still dropped, so the
-// truncation keeps doing its job.
-func TestRTK_TruncationKeepsOnlyTheDiagnostics(t *testing.T) {
-	tests := []struct {
-		name     string
-		command  string
-		content  string
-		mustKeep string
-		mustDrop string
-	}{
-		{
-			name:     "the severity vocabulary",
-			command:  "docker compose up",
-			content:  rtkLogBody(401, 200, "ERROR database unreachable"),
-			mustKeep: "ERROR database unreachable",
-		},
-		{
-			name:     "a line that is not a diagnostic is still dropped",
-			command:  "docker compose up",
-			content:  rtkLogBody(401, 200, "DEBUG tracing span 42"),
-			mustDrop: "DEBUG tracing span 42",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := rtkToolResult(t, tt.command, tt.content)
-			if tt.mustKeep != "" && !strings.Contains(got, tt.mustKeep) {
-				t.Fatalf("the diagnostic line was dropped.\noutput:\n%s", truncateForMessage(got))
-			}
-			if tt.mustDrop != "" && strings.Contains(got, tt.mustDrop) {
-				t.Fatalf("a line that is not a diagnostic was kept, so the truncation does not shrink the body.\noutput:\n%s",
-					truncateForMessage(got))
-			}
-		})
+// The severity vocabulary no longer decides what survives: upstream disabled
+// smart-truncate (open-sse/rtk/constants.js DISABLED_FILTERS), so a generic
+// log keeps every line, diagnostic or not.
+func TestRTK_GenericLogIsNotTruncated(t *testing.T) {
+	content := rtkLogBody(401, 200, "DEBUG tracing span 42")
+	got := rtkToolResult(t, "docker compose up", content)
+	if got != content {
+		t.Fatalf("a generic log was truncated:\n%s", truncateForMessage(got))
 	}
 }
 
-// The preserved lines must not make the body grow: a body in which every line
-// is a diagnostic is bounded by the cap, and the marker still reports how many
-// lines were really dropped.
-func TestRTK_TruncationStaysBounded(t *testing.T) {
-	var b strings.Builder
-	for i := range 400 {
-		fmt.Fprintf(&b, "ERROR service %d failed\n", i)
+// The truncation that remains is the one a filter asks for. Upstream keeps its
+// per-filter caps, and the diagnostic preservation still recovers the middle of
+// a body a filter truncates.
+func TestRTK_FilterTruncationKeepsTheDiagnosticLine(t *testing.T) {
+	f := &RTKFilter{
+		ID:            "test-filter",
+		MaxLines:      10,
+		HeadLines:     5,
+		TailLines:     5,
+		ErrorPatterns: compileRegexList([]string{"^ERROR "}),
 	}
-	content := b.String()
-
-	got := rtkToolResult(t, "docker compose up", content)
-	if len(got) >= len(content) {
-		t.Fatalf("the truncation did not shrink the body: %d bytes in, %d bytes out", len(content), len(got))
+	lines := make([]string, 0, 30)
+	for i := range 30 {
+		if i == 15 {
+			lines = append(lines, "ERROR database unreachable")
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("service %d healthy", i))
 	}
-	if !strings.Contains(got, "lines truncated") {
-		t.Fatalf("the truncation marker is missing:\n%s", truncateForMessage(got))
+	content := strings.Join(lines, "\n")
+
+	got, _ := ApplyRTKFilter(f, content, 100)
+	if !strings.Contains(got, "ERROR database unreachable") {
+		t.Fatalf("the diagnostic line was dropped by the filter's truncation:\n%s", truncateForMessage(got))
 	}
-}
-
-// The marker reports the lines that were really dropped, so a reader can tell
-// how much of the body it is not seeing.
-//
-// The count is compared against the body itself — the input's lines minus the
-// ones the result still carries — rather than against a fixed number, so the
-// assertion measures what the marker says about the body and stays true when
-// the head/tail split or the body size changes.
-func TestRTK_TruncationMarkerCountsTheDroppedLines(t *testing.T) {
-	content := rtkLogBody(601, 300, "ERROR database unreachable")
-
-	got := rtkToolResult(t, "docker compose up", content)
 	match := reTruncationMarker.FindStringSubmatch(got)
 	if match == nil {
 		t.Fatalf("the truncation marker is missing:\n%s", truncateForMessage(got))
@@ -256,10 +223,5 @@ func TestRTK_TruncationMarkerCountsTheDroppedLines(t *testing.T) {
 	if claimed != dropped {
 		t.Fatalf("the marker claims %d dropped lines, the body is missing %d:\n%s",
 			claimed, dropped, truncateForMessage(got))
-	}
-	// The error line is kept, so the marker must not claim it was dropped.
-	if !strings.Contains(got, "ERROR database unreachable") {
-		t.Fatalf("the error line was truncated away; the marker counts it as dropped:\n%s",
-			truncateForMessage(got))
 	}
 }

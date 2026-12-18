@@ -1,0 +1,17 @@
+{
+  "id": "hexdump",
+  "label": "Hexdump",
+  "description": "Collapse runs of identical payload rows in xxd/hexdump/od dumps, ignoring the offset column (Go stage); the first and last 4 lines of the dump stay verbatim, and a dump without a run of 10 identical rows passes through untouched.",
+  "category": "system",
+  "priority": 70,
+  "match": {
+    "outputTypes": ["hexdump"],
+    "commands": ["^(?:xxd|hexdump|od)\\b"],
+    "patterns": []
+  },
+  "rules": {
+    "deduplicate": false,
+    "maxLines": 400
+  },
+  "preserve": {}
+}

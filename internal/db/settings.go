@@ -6,6 +6,13 @@ import (
 	"nox9go/proxy/internal/handlerutil"
 )
 
+// SystemPromptPair is one few-shot user/assistant exchange prepended before
+// the first real conversation turn when custom system prompts are enabled.
+type SystemPromptPair struct {
+	User      string `json:"user"`
+	Assistant string `json:"assistant"`
+}
+
 // ComboStrategy defines routing strategy, sticky limit, and judge model for a combo.
 type ComboStrategy struct {
 	Strategy    string `json:"strategy,omitempty"`
@@ -46,30 +53,31 @@ type CapacityAdapterEntry struct {
 
 // SettingsData represents token saver, combo routing, and general settings stored in the settings table.
 type SettingsData struct {
-	RTKEnabled              bool            `json:"rtkEnabled"`
-	RTKMode                 string          `json:"rtkMode,omitempty"`
-	RTKIntensity            string          `json:"rtkIntensity,omitempty"`
-	RTKMaxLines             int             `json:"rtkMaxLines,omitempty"`
-	RTKMaxChars             int             `json:"rtkMaxChars,omitempty"`
-	RTKDeduplicate          bool            `json:"rtkDeduplicate,omitempty"`
-	RTKCategories           map[string]bool `json:"rtkCategories,omitempty"`
-	RTKFilters              map[string]bool `json:"rtkFilters,omitempty"`
-	RTKRawRetention         string          `json:"rtkRawRetention,omitempty"`
-	CavemanEnabled          bool            `json:"cavemanEnabled"`
-	CavemanMode             string          `json:"cavemanMode,omitempty"`
-	CavemanLevel            string          `json:"cavemanLevel"`
-	CavemanAutoClarity      bool            `json:"cavemanAutoClarity,omitempty"`
-	CavemanLanguage         string          `json:"cavemanLanguage,omitempty"`
-	CavemanInputMode        bool            `json:"cavemanInputMode,omitempty"`
-	CavemanPreserveKeywords string          `json:"cavemanPreserveKeywords,omitempty"`
-	PonytailEnabled         bool            `json:"ponytailEnabled"`
-	PonytailLevel           string          `json:"ponytailLevel"`
-	ADHDEnabled             bool            `json:"adhdEnabled"`
-	ADHDLevel               string          `json:"adhdLevel"`
-	SystemPromptEnabled     bool            `json:"systemPromptEnabled"`
-	SystemPromptPrefix      string          `json:"systemPromptPrefix,omitempty"`
-	SystemPromptSuffix      string          `json:"systemPromptSuffix,omitempty"`
-	HeadroomUrl             string          `json:"headroomUrl"`
+	RTKEnabled              bool               `json:"rtkEnabled"`
+	RTKMode                 string             `json:"rtkMode,omitempty"`
+	RTKIntensity            string             `json:"rtkIntensity,omitempty"`
+	RTKMaxLines             int                `json:"rtkMaxLines,omitempty"`
+	RTKMaxChars             int                `json:"rtkMaxChars,omitempty"`
+	RTKDeduplicate          bool               `json:"rtkDeduplicate,omitempty"`
+	RTKCategories           map[string]bool    `json:"rtkCategories,omitempty"`
+	RTKFilters              map[string]bool    `json:"rtkFilters,omitempty"`
+	RTKRawRetention         string             `json:"rtkRawRetention,omitempty"`
+	CavemanEnabled          bool               `json:"cavemanEnabled"`
+	CavemanMode             string             `json:"cavemanMode,omitempty"`
+	CavemanLevel            string             `json:"cavemanLevel"`
+	CavemanAutoClarity      bool               `json:"cavemanAutoClarity,omitempty"`
+	CavemanLanguage         string             `json:"cavemanLanguage,omitempty"`
+	CavemanInputMode        bool               `json:"cavemanInputMode,omitempty"`
+	CavemanPreserveKeywords string             `json:"cavemanPreserveKeywords,omitempty"`
+	PonytailEnabled         bool               `json:"ponytailEnabled"`
+	PonytailLevel           string             `json:"ponytailLevel"`
+	ADHDEnabled             bool               `json:"adhdEnabled"`
+	ADHDLevel               string             `json:"adhdLevel"`
+	SystemPromptEnabled     bool               `json:"systemPromptEnabled"`
+	SystemPromptPrefix      string             `json:"systemPromptPrefix,omitempty"`
+	SystemPromptSuffix      string             `json:"systemPromptSuffix,omitempty"`
+	SystemPromptPairs       []SystemPromptPair `json:"systemPromptPairs,omitempty"`
+	HeadroomUrl             string             `json:"headroomUrl"`
 	// HeadroomEnabled is the master switch for in-flight compression. It is
 	// separate from HeadroomUrl because the URL has a default the panel fills
 	// in, so "a URL exists" cannot stand in for "the operator turned this on".
@@ -144,6 +152,7 @@ func DefaultSettings() *SettingsData {
 		SystemPromptEnabled:     false,
 		SystemPromptPrefix:      "",
 		SystemPromptSuffix:      "",
+		SystemPromptPairs:       []SystemPromptPair{},
 		HeadroomUrl:             "http://localhost:8787",
 		HeadroomKompress:        true,
 		HeadroomTimeoutMs:       3000,
@@ -252,6 +261,14 @@ func (r *Repo) GetSettings() (*SettingsData, error) {
 	}
 	if v := handlerutil.GetString(raw, "systemPromptSuffix"); v != "" {
 		s.SystemPromptSuffix = v
+	}
+	if v, ok := raw["systemPromptPairs"]; ok && v != nil {
+		if encoded, err := json.Marshal(v); err == nil {
+			var pairs []SystemPromptPair
+			if err := json.Unmarshal(encoded, &pairs); err == nil {
+				s.SystemPromptPairs = pairs
+			}
+		}
 	}
 	if v := handlerutil.GetString(raw, "headroomUrl"); v != "" {
 		s.HeadroomUrl = v

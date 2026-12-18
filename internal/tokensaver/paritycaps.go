@@ -17,12 +17,13 @@ const (
 	// LSExtSummaryTop is upstream's LS_EXT_SUMMARY_TOP: how many extensions the
 	// compact listing summary lists.
 	LSExtSummaryTop = 5
-	// StatusMaxFiles and StatusMaxUntracked are upstream's STATUS_MAX_FILES and
-	// STATUS_MAX_UNTRACKED: a status listing shows at most this many entries per
-	// section. Tracked and untracked are capped separately because a big branch
-	// usually has one section that dwarfs the other.
-	StatusMaxFiles     = 10
-	StatusMaxUntracked = 10
+	// NormalizeMinChars is upstream's NORMALIZE_MIN_CHARS: the floor below
+	// which the normalize stage leaves a tool result byte for byte alone. A
+	// shorter blob has nothing to save, and rewriting it can only churn.
+	NormalizeMinChars = 400
+	// DetectWindow is upstream's DETECT_WINDOW: how many leading bytes shape
+	// detection peeks at.
+	DetectWindow = 1024
 	// FindPerDirMax and FindTotalDirMax are upstream's FIND_PER_DIR_MAX and
 	// FIND_TOTAL_DIR_MAX, ported from the Rust pipe caps: at most this many paths
 	// per directory and this many directories overall.
@@ -34,6 +35,12 @@ const (
 	SearchListPerDirMax   = 10
 	SearchListTotalDirMax = 20
 )
+
+// Upstream's STATUS_MAX_FILES and STATUS_MAX_UNTRACKED were removed from
+// open-sse/rtk/constants.js: `git status` is never capped, because upstream's
+// pipe formatter (src/cmds/git/git_cmd.rs format_status_output) keeps every
+// file line. A status listing that omits the file the branch changed cannot be
+// acted on, so this package keeps no status cap either.
 
 // lsNoiseDirs is upstream's LS_NOISE_DIRS. A listing line whose path segment is
 // one of these carries no information a reader needs: it is generated output,
@@ -69,7 +76,6 @@ var lsNoiseDirs = map[string]bool{
 var (
 	reListingCommand   = regexp.MustCompile(`^(?:ls|dir|tree)\b`)
 	reFindCommand      = regexp.MustCompile(`^find\b`)
-	reStatusCommand    = regexp.MustCompile(`^git\s+status\b`)
 	reSearchListHeader = regexp.MustCompile(`(?m)^Result of search in .*\(total \d+ files?\):$`)
 )
 
@@ -94,8 +100,6 @@ func applyParityCaps(text, command string) string {
 		return capListing(text)
 	case reFindCommand.MatchString(command):
 		return capFindOutput(text)
-	case reStatusCommand.MatchString(command):
-		return capGitStatusFiles(text)
 	}
 	return text
 }
@@ -125,6 +129,13 @@ func capListing(text string) string {
 		if isNoiseLine(line) {
 			if isTree {
 				droppedDepth = depth
+			}
+			// Upstream ls.js keeps the noise directory visible by name and
+			// skips only its contents: the reader still sees the directory
+			// exists, but its generated children never reach the prompt.
+			if isNoiseEntry(line) {
+				out = append(out, line)
+				continue
 			}
 			dropped++
 			continue
@@ -157,6 +168,18 @@ func treeDepth(line string) (int, bool) {
 // stripped before a path segment is compared, so "│   └── node_modules" is seen
 // as "node_modules".
 const boxDrawing = "│├└─┌┐┘┬┴┼│ "
+
+// isNoiseEntry reports whether the line names a noise directory itself (the
+// "node_modules" row of a listing) rather than one of its children.
+func isNoiseEntry(line string) bool {
+	fields := strings.Fields(strings.Trim(line, boxDrawing))
+	if len(fields) == 0 {
+		return false
+	}
+	last := strings.TrimSuffix(fields[len(fields)-1], "/")
+	last = strings.TrimSuffix(last, "\\")
+	return isNoiseSegment(last)
+}
 
 // isNoiseLine reports whether any path segment on the line is a noise directory.
 // It checks every segment, not just the last one, so "./node_modules/pkg/x.js"
@@ -257,64 +280,6 @@ func extensionOf(name string) string {
 		}
 	}
 	return strings.ToLower(ext)
-}
-
-// capGitStatusFiles bounds each section of a `git status` listing to the
-// upstream per-section cap and reports how many entries it omitted. Headings,
-// hint lines and the branch line are never counted as entries.
-func capGitStatusFiles(text string) string {
-	lines := strings.Split(text, "\n")
-	out := make([]string, 0, len(lines))
-	section := ""
-	count := 0
-	omitted := 0
-
-	flush := func() {
-		if omitted == 0 {
-			return
-		}
-		out = append(out, fmt.Sprintf("... (%d more files)", omitted))
-		omitted = 0
-	}
-
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(trimmed, "Changes "):
-			flush()
-			section = "changes"
-			count = 0
-			out = append(out, line)
-			continue
-		case strings.HasPrefix(trimmed, "Untracked files:"):
-			flush()
-			section = "untracked"
-			count = 0
-			out = append(out, line)
-			continue
-		case trimmed == "" || strings.HasPrefix(trimmed, "(") ||
-			strings.HasPrefix(trimmed, "On branch") || strings.HasPrefix(trimmed, "Your branch"):
-			out = append(out, line)
-			continue
-		}
-		if section == "" {
-			out = append(out, line)
-			continue
-		}
-
-		limit := StatusMaxFiles
-		if section == "untracked" {
-			limit = StatusMaxUntracked
-		}
-		count++
-		if count > limit {
-			omitted++
-			continue
-		}
-		out = append(out, line)
-	}
-	flush()
-	return strings.Join(out, "\n")
 }
 
 // capFindOutput bounds a `find` listing per directory and by directory count,

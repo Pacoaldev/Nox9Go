@@ -47,14 +47,15 @@ func TestApplyTokenSavers_RTKOnly(t *testing.T) {
 	defer cleanup()
 	h.TokenSaver.SetRTK(true)
 
-	// RTK compresses tool messages with large content. Build via json.Marshal
-	// so newlines are properly escaped (raw newlines are invalid JSON).
+	// RTK compresses build output: the progress run collapses in place. Build
+	// via json.Marshal so newlines are properly escaped.
 	var sb strings.Builder
-	for i := 0; i < 300; i++ {
-		sb.WriteString("unique log line number ")
+	for i := 0; i < 200; i++ {
+		sb.WriteString("   Compiling crate_")
 		sb.WriteString(strconv.Itoa(i))
-		sb.WriteString("\n")
+		sb.WriteString(" v0.1.0\n")
 	}
+	sb.WriteString("    Finished dev [unoptimized] target(s) in 12.3s\n")
 	body, err := json.Marshal(map[string]any{
 		"messages": []any{
 			map[string]any{"role": "tool", "content": sb.String()},
@@ -75,6 +76,9 @@ func TestApplyTokenSavers_RTKOnly(t *testing.T) {
 	}
 	if savedPct <= 0 {
 		t.Errorf("expected savedPct > 0, got %d", savedPct)
+	}
+	if content := tokenSaverToolContent(t, got); content != "Compiled 200 packages\n    Finished dev [unoptimized] target(s) in 12.3s" {
+		t.Errorf("compressed content = %q, want the collapsed build output", content)
 	}
 }
 
@@ -533,11 +537,12 @@ func TestApplyTokenSavers_NonBypassValueStillProcessed(t *testing.T) {
 	h.TokenSaver.SetRTK(true)
 
 	var sb strings.Builder
-	for i := 0; i < 300; i++ {
-		sb.WriteString("unique log line number ")
+	for i := 0; i < 200; i++ {
+		sb.WriteString("   Compiling crate_")
 		sb.WriteString(strconv.Itoa(i))
-		sb.WriteString("\n")
+		sb.WriteString(" v0.1.0\n")
 	}
+	sb.WriteString("    Finished dev [unoptimized] target(s) in 12.3s\n")
 	body, err := json.Marshal(map[string]any{
 		"messages": []any{
 			map[string]any{"role": "tool", "content": sb.String()},
@@ -550,6 +555,31 @@ func TestApplyTokenSavers_NonBypassValueStillProcessed(t *testing.T) {
 	if string(got) == string(body) {
 		t.Error("expected RTK to process body when header is not a bypass value")
 	}
+	if content := tokenSaverToolContent(t, got); content != "Compiled 200 packages\n    Finished dev [unoptimized] target(s) in 12.3s" {
+		t.Errorf("compressed content = %q, want the collapsed build output", content)
+	}
+}
+
+// tokenSaverToolContent returns the content of the first tool message in a
+// request body, the field the RTK pass rewrites.
+func tokenSaverToolContent(t *testing.T, body []byte) string {
+	t.Helper()
+	var decoded struct {
+		Messages []struct {
+			Role    string `json:"role"`
+			Content string `json:"content"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		t.Fatalf("unmarshal body: %v", err)
+	}
+	for _, m := range decoded.Messages {
+		if m.Role == "tool" {
+			return m.Content
+		}
+	}
+	t.Fatal("no tool message in the body")
+	return ""
 }
 
 func TestIsTokenSaverBypassValue(t *testing.T) {

@@ -14,16 +14,17 @@
       "^On branch ",
       "^Your branch ",
       "^Changes ",
+      "^Unmerged paths:",
       "^Untracked files:",
-      "^\\s*(modified|new file|deleted|renamed|both modified):",
+      "^\\s*(modified|new file|deleted|renamed|copied|both modified|both added|both deleted):",
       "^\\s*[MADRCU?!]{1,2}\\s+",
-      "^\\t\\S",
-      "^\\.\\.\\. \\(\\d+ more files\\)$"
+      "^\\t\\S"
     ],
     "dropPatterns": ["^\\s*$", "^\\s*\\(use .*\\)$"],
     "collapsePatterns": [],
     "deduplicate": false,
-    "maxLines": 80,
+    "maxLines": 0,
+    "noTruncate": true,
     "headLines": 12,
     "tailLines": 20
   },

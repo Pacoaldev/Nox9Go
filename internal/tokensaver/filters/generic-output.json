@@ -14,7 +14,8 @@
     "dropPatterns": ["^\\s*$"],
     "collapsePatterns": [],
     "deduplicate": false,
-    "maxLines": 120,
+    "maxLines": 0,
+    "noTruncate": true,
     "headLines": 35,
     "tailLines": 45
   },

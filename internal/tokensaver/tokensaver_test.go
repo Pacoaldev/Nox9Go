@@ -46,8 +46,20 @@ func longGrepOutput() string {
 
 func longTreeOutput() string {
 	var b strings.Builder
-	for i := 0; i < TreeMaxLines+10; i++ {
+	for i := 0; i < 300; i++ {
 		b.WriteString("├── some_file.go\n")
+	}
+	return b.String()
+}
+
+// longErrorLog builds a docker-style error log: docker-logs keeps every ERROR
+// line and truncates past its maxLines. The lossy filters (git-diff, git-log,
+// grep, read-numbered, smart-truncate) are disabled upstream and pass through
+// untouched, so a diff or grep dump is no longer a compression fixture.
+func longErrorLog() string {
+	var b strings.Builder
+	for i := 0; i < 200; i++ {
+		fmt.Fprintf(&b, "ERROR service %d failed\n", i)
 	}
 	return b.String()
 }
@@ -131,7 +143,7 @@ func TestCompressMessages_FunctionCallOutputShort(t *testing.T) {
 }
 
 func TestCompressMessages_FunctionCallOutputLong(t *testing.T) {
-	diff := longGitDiff()
+	diff := longErrorLog()
 	msg := map[string]any{"messages": []any{map[string]any{"type": "function_call_output", "output": diff}}}
 	in, _ := json.Marshal(msg)
 	out, ok := CompressMessages(in)
@@ -158,7 +170,7 @@ func TestCompressMessages_ToolRoleShort(t *testing.T) {
 }
 
 func TestCompressMessages_ToolRoleLong(t *testing.T) {
-	diff := longGitDiff()
+	diff := longErrorLog()
 	msg := map[string]any{"messages": []any{map[string]any{"role": "tool", "content": diff}}}
 	in, _ := json.Marshal(msg)
 	out, ok := CompressMessages(in)
@@ -183,7 +195,7 @@ func TestCompressMessages_ToolResultShort(t *testing.T) {
 }
 
 func TestCompressMessages_ToolResultLong(t *testing.T) {
-	diff := longGitDiff()
+	diff := longErrorLog()
 	msg := map[string]any{
 		"messages": []any{
 			map[string]any{
@@ -206,7 +218,7 @@ func TestCompressMessages_ToolResultLong(t *testing.T) {
 }
 
 func TestCompressMessages_TextBlockLong(t *testing.T) {
-	diff := longGitDiff()
+	diff := longErrorLog()
 	msg := map[string]any{
 		"messages": []any{
 			map[string]any{
@@ -229,7 +241,7 @@ func TestCompressMessages_TextBlockLong(t *testing.T) {
 }
 
 func TestCompressMessages_InputKey(t *testing.T) {
-	diff := longGitDiff()
+	diff := longErrorLog()
 	msg := map[string]any{"input": []any{map[string]any{"type": "function_call_output", "output": diff}}}
 	in, _ := json.Marshal(msg)
 	out, ok := CompressMessages(in)
@@ -246,7 +258,7 @@ func TestCompressMessages_InputKey(t *testing.T) {
 }
 
 func TestCompressMessages_MessagesPrecedenceOverInput(t *testing.T) {
-	diff := longGitDiff()
+	diff := longErrorLog()
 	msg := map[string]any{
 		"messages": []any{
 			map[string]any{"type": "function_call_output", "output": diff},
@@ -268,7 +280,7 @@ func TestCompressMessages_MessagesPrecedenceOverInput(t *testing.T) {
 }
 
 func TestCompressMessages_MultipleMessagesAllCompressed(t *testing.T) {
-	diff := longGitDiff()
+	diff := longErrorLog()
 	msg := map[string]any{
 		"messages": []any{
 			map[string]any{"type": "function_call_output", "output": diff},
@@ -301,7 +313,7 @@ func TestCompressMessages_ContentArrayNotMapSkip(t *testing.T) {
 }
 
 func TestCompressMessages_InputOnlyMessagesFallback(t *testing.T) {
-	diff := longGitDiff()
+	diff := longErrorLog()
 	// messages key missing, input key used
 	msg := map[string]any{
 		"input": []any{
@@ -360,8 +372,10 @@ func TestCompressText_GrepOutput(t *testing.T) {
 func TestCompressText_TreeOutput(t *testing.T) {
 	in := longTreeOutput()
 	out := CompressText(in)
-	assertContains(t, out, "... (")
-	assertContains(t, out, "more entries")
+	// tree has no line cap upstream, so the listing is returned verbatim.
+	if out != strings.TrimSpace(in) {
+		t.Error("a tree listing was truncated")
+	}
 }
 
 func TestCompressText_SmartTruncate(t *testing.T) {
@@ -625,10 +639,8 @@ func TestCompressTree_UnderLimit(t *testing.T) {
 func TestCompressTree_OverLimit(t *testing.T) {
 	in := longTreeOutput()
 	out := compressTree(in)
-	assertContains(t, out, "... (")
-	assertContains(t, out, "more entries")
-	if len(out) >= len(in) {
-		t.Error("expected compressed output shorter than input")
+	if out != in {
+		t.Error("tree has no line cap upstream, so the listing must be verbatim")
 	}
 }
 
@@ -1019,7 +1031,7 @@ func TestToMessageArray_ValidArray(t *testing.T) {
 }
 
 func TestCompressMessagesWithConfig_PerBlockPreservation(t *testing.T) {
-	diff := longGitDiff()
+	diff := longErrorLog()
 	cfg := DefaultRTKConfig()
 
 	t.Run("OpenAI Chat role tool", func(t *testing.T) {

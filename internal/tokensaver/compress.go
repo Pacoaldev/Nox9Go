@@ -5,6 +5,7 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -23,7 +24,6 @@ const (
 	GitDiffMaxLines = 100
 	GitLogMaxLines  = 200
 	GrepPerFileMax  = 10
-	TreeMaxLines    = 200
 )
 
 // protectedTools lists the tools whose output must never be rewritten.
@@ -36,6 +36,11 @@ const (
 // capitalised spelling, which is the opposite of what the list is for.
 var protectedTools = map[string]bool{
 	"read":                  true,
+	"read_file":             true,
+	"readfile":              true,
+	"read_file_v2":          true,
+	"view":                  true,
+	"view_file":             true,
 	"grep":                  true,
 	"edit":                  true,
 	"write":                 true,
@@ -51,6 +56,23 @@ var protectedTools = map[string]bool{
 
 func isProtectedTool(name string) bool {
 	return protectedTools[strings.ToLower(strings.TrimSpace(name))]
+}
+
+// readTools are the tool names that read bytes off disk. Upstream's
+// READ_TOOL_NAMES (open-sse/rtk/index.js): changing the model's view of a file
+// makes a later Edit's old_string miss, so a Read result is exempt from the
+// normalize stage and from every lossy transform.
+var readTools = map[string]bool{
+	"read":         true,
+	"read_file":    true,
+	"readfile":     true,
+	"read_file_v2": true,
+	"view":         true,
+	"view_file":    true,
+}
+
+func isReadTool(name string) bool {
+	return readTools[strings.ToLower(strings.TrimSpace(name))]
 }
 
 // isErrorToolResult reports whether a tool result carries an error.
@@ -280,34 +302,19 @@ func CompressMessagesWithConfig(body []byte, cfg RTKConfig) ([]byte, bool) {
 				continue
 			}
 			if isProtectedTool(name) {
-				// A protected tool's result is not rewritten, with one
-				// exception: a line-numbered file dump, which upstream
-				// truncates safely (head and tail kept, the cut marked).
-				if output, ok := msg["output"].(string); ok {
-					if newOutput, did := compressProtectedText(output); did {
-						msg["output"] = newOutput
-						compressed = true
-					}
-				} else if outputArr, ok := msg["output"].([]any); ok {
-					if compressProtectedParts(outputArr, "input_text", "text") {
-						compressed = true
-					}
-				}
+				// A protected tool's result is not rewritten: the agent asked
+				// for that content, and a rewritten copy is a different thing
+				// from what it asked for.
 				continue
 			}
-			if output, ok := msg["output"].(string); ok && len(output) > MinCompressSize {
-				msg["output"] = CompressTextWithCommand(output, command, cfg)
-				compressed = true
+			if output, ok := msg["output"].(string); ok {
+				if newOutput, did := compressToolText(output, command, name, cfg); did {
+					msg["output"] = newOutput
+					compressed = true
+				}
 			} else if outputArr, ok := msg["output"].([]any); ok {
-				for _, part := range outputArr {
-					if partMap, ok := part.(map[string]any); ok {
-						if t, ok := partMap["type"].(string); ok && (t == "input_text" || t == "text") {
-							if text, ok := partMap["text"].(string); ok && len(text) > MinCompressSize {
-								partMap["text"] = CompressTextWithCommand(text, command, cfg)
-								compressed = true
-							}
-						}
-					}
+				if compressToolParts(outputArr, command, name, []string{"input_text", "text"}, cfg) {
+					compressed = true
 				}
 			}
 			continue
@@ -327,34 +334,19 @@ func CompressMessagesWithConfig(body []byte, cfg RTKConfig) ([]byte, bool) {
 				continue
 			}
 			if isProtectedTool(name) {
-				// A protected tool's result is not rewritten, with one
-				// exception: a line-numbered file dump, which upstream
-				// truncates safely (head and tail kept, the cut marked).
-				if content, ok := msg["content"].(string); ok {
-					if newContent, did := compressProtectedText(content); did {
-						msg["content"] = newContent
-						compressed = true
-					}
-				} else if contentArr, ok := msg["content"].([]any); ok {
-					if compressProtectedParts(contentArr, "text") {
-						compressed = true
-					}
-				}
+				// A protected tool's result is not rewritten: the agent asked
+				// for that content, and a rewritten copy is a different thing
+				// from what it asked for.
 				continue
 			}
-			if content, ok := msg["content"].(string); ok && len(content) > MinCompressSize {
-				msg["content"] = CompressTextWithCommand(content, command, cfg)
-				compressed = true
+			if content, ok := msg["content"].(string); ok {
+				if newContent, did := compressToolText(content, command, name, cfg); did {
+					msg["content"] = newContent
+					compressed = true
+				}
 			} else if contentArr, ok := msg["content"].([]any); ok {
-				for _, part := range contentArr {
-					if partMap, ok := part.(map[string]any); ok {
-						if t, ok := partMap["type"].(string); ok && t == "text" {
-							if text, ok := partMap["text"].(string); ok && len(text) > MinCompressSize {
-								partMap["text"] = CompressTextWithCommand(text, command, cfg)
-								compressed = true
-							}
-						}
-					}
+				if compressToolParts(contentArr, command, name, []string{"text"}, cfg) {
+					compressed = true
 				}
 			}
 			continue
@@ -383,32 +375,26 @@ func CompressMessagesWithConfig(body []byte, cfg RTKConfig) ([]byte, bool) {
 					continue
 				}
 				if isProtectedTool(name) {
-					// A protected tool's result is not rewritten, with one
-					// exception: a line-numbered file dump, which upstream
-					// truncates safely (head and tail kept, the cut marked).
-					if compressProtectedBlock(block) {
-						compressed = true
-					}
+					// A protected tool's result is not rewritten: the agent
+					// asked for that content, and a rewritten copy is a
+					// different thing from what it asked for.
 					continue
 				}
 
-				if text, ok := block["text"].(string); ok && len(text) > MinCompressSize {
-					block["text"] = CompressTextWithCommand(text, command, cfg)
-					compressed = true
+				if text, ok := block["text"].(string); ok {
+					if newText, did := compressToolText(text, command, name, cfg); did {
+						block["text"] = newText
+						compressed = true
+					}
 				}
-				if content, ok := block["content"].(string); ok && len(content) > MinCompressSize {
-					block["content"] = CompressTextWithCommand(content, command, cfg)
-					compressed = true
+				if content, ok := block["content"].(string); ok {
+					if newContent, did := compressToolText(content, command, name, cfg); did {
+						block["content"] = newContent
+						compressed = true
+					}
 				} else if innerArr, ok := block["content"].([]any); ok {
-					for _, innerPart := range innerArr {
-						if innerBlock, ok := innerPart.(map[string]any); ok {
-							if innerBlock["type"] == "text" {
-								if text, ok := innerBlock["text"].(string); ok && len(text) > MinCompressSize {
-									innerBlock["text"] = CompressTextWithCommand(text, command, cfg)
-									compressed = true
-								}
-							}
-						}
+					if compressToolParts(innerArr, command, name, []string{"text"}, cfg) {
+						compressed = true
 					}
 				}
 			}
@@ -439,6 +425,59 @@ func CompressMessagesWithConfig(body []byte, cfg RTKConfig) ([]byte, bool) {
 		return body, false
 	}
 	return out, true
+}
+
+// compressToolText compresses the result of one tool call.
+//
+// The normalize stage runs first, and only when the tool name is known and is
+// not a Read: an unknown name could be a reader under another spelling, and
+// changing what a Read returns makes a later Edit's old_string miss
+// (open-sse/rtk/index.js). A filter that saves nothing must not discard the
+// normalization, so the normalized base is kept when the filter did not shrink
+// it; the original text wins whenever the result is not shorter.
+func compressToolText(text, command, toolName string, cfg RTKConfig) (string, bool) {
+	if len(text) <= MinCompressSize || isReadTool(toolName) {
+		return text, false
+	}
+	base := text
+	if toolName != "" {
+		base = normalizeToolResult(text)
+	}
+	out := CompressTextWithCommand(base, command, cfg)
+	if out == "" || len(out) >= len(base) {
+		out = base
+	}
+	if len(out) >= len(text) {
+		return text, false
+	}
+	return out, true
+}
+
+// compressToolParts applies compressToolText to the text parts of an
+// array-shaped result. Parts of any other type are left alone.
+func compressToolParts(parts []any, command, toolName string, acceptedTypes []string, cfg RTKConfig) bool {
+	changed := false
+	for _, part := range parts {
+		partMap, ok := part.(map[string]any)
+		if !ok {
+			continue
+		}
+		partType, _ := partMap["type"].(string)
+		if !slices.Contains(acceptedTypes, partType) {
+			continue
+		}
+		text, ok := partMap["text"].(string)
+		if !ok {
+			continue
+		}
+		newText, did := compressToolText(text, command, toolName, cfg)
+		if !did {
+			continue
+		}
+		partMap["text"] = newText
+		changed = true
+	}
+	return changed
 }
 
 // CompressText applies content-aware compression.
@@ -474,6 +513,16 @@ func isGitLog(s string) bool {
 	matched, _ := regexp.MatchString(`^([a-f0-9]{7,40}\s|commit\s[a-f0-9]{7,})`, lines[0])
 	return matched
 }
+// reGrepLine matches one grep match line: "path:line:content".
+//
+// The shape is width-anchored on purpose. A timestamped log line
+// ("2026-11-13 10:22:00 INFO ...") and a stack frame
+// ("    at getUser (/app/src/user.js:42:17)") both carry colons, and a looser
+// colon test treated them as grep output — a lossy filter then kept only the
+// lines that looked like matches, so the ERROR line of a log disappeared
+// (open-sse/rtk/constants.js DISABLED_FILTERS).
+var reGrepLine = regexp.MustCompile(`^\s*[\w./\\-]+:\d+:`)
+
 func isGrepOutput(s string) bool {
 	lines := strings.SplitN(s, "\n", 4)
 	if len(lines) < 2 {
@@ -481,7 +530,7 @@ func isGrepOutput(s string) bool {
 	}
 	count := 0
 	for _, l := range lines[:3] {
-		if len(strings.SplitN(l, ":", 3)) >= 2 {
+		if reGrepLine.MatchString(l) {
 			count++
 		}
 	}
@@ -529,12 +578,14 @@ func compressGrep(s string) string {
 	return strings.Join(result, "\n")
 }
 
+// compressTree keeps a tree listing verbatim.
+//
+// Upstream's filter_tree_output has no line cap (open-sse/rtk/constants.js:
+// TREE_MAX_LINES was removed): capping a tree drops the entries the model is
+// reading, and the only thing the filter removes is the trailing
+// "N directories, M files" summary line.
 func compressTree(s string) string {
-	lines := strings.Split(s, "\n")
-	if len(lines) <= TreeMaxLines {
-		return s
-	}
-	return strings.Join(lines[:TreeMaxLines], "\n") + "\n... (" + itoa(len(lines)-TreeMaxLines) + " more entries)"
+	return s
 }
 
 func smartTruncate(s string) string {

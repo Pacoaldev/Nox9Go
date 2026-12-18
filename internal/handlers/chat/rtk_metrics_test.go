@@ -26,12 +26,15 @@ func TestRTKCompressionMetricsCalculationAndLog(t *testing.T) {
 	stdlog.SetOutput(&logBuf)
 	defer stdlog.SetOutput(os.Stderr)
 
+	// Build output with a progress run: the build-output stage collapses the run
+	// into one count line, which is what RTK shrinks deterministically today.
 	var sb strings.Builder
-	for i := 0; i < 300; i++ {
-		sb.WriteString("unique log line number ")
+	for i := 0; i < 200; i++ {
+		sb.WriteString("   Compiling crate_")
 		sb.WriteString(strconv.Itoa(i))
-		sb.WriteString("\n")
+		sb.WriteString(" v0.1.0\n")
 	}
+	sb.WriteString("    Finished dev [unoptimized] target(s) in 12.3s\n")
 	body, err := json.Marshal(map[string]any{
 		"messages": []any{
 			map[string]any{"role": "tool", "content": sb.String()},
@@ -208,11 +211,12 @@ func TestTryForwardWithConnection_RTKEndToEnd(t *testing.T) {
 	defer stdlog.SetOutput(os.Stderr)
 
 	var sb strings.Builder
-	for i := 0; i < 300; i++ {
-		sb.WriteString("unique tool log line ")
+	for i := 0; i < 200; i++ {
+		sb.WriteString("   Compiling crate_")
 		sb.WriteString(strconv.Itoa(i))
-		sb.WriteString("\n")
+		sb.WriteString(" v0.1.0\n")
 	}
+	sb.WriteString("    Finished dev [unoptimized] target(s) in 12.3s\n")
 	body, err := json.Marshal(map[string]any{
 		"model": "deepseek-chat",
 		"messages": []any{

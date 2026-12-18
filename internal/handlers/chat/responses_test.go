@@ -296,8 +296,16 @@ func TestHandleResponses_ComboRotatesAndStaysInWireFormat(t *testing.T) {
 // /v1/chat/completions and /v1/messages paths. With the header set the body
 // reaches the upstream untouched; without it RTK compresses repetitive output.
 func TestHandleResponses_TokenSaverBypass(t *testing.T) {
-	// Repetitive tool output that RTK compresses when saving is on.
-	repeated := strings.Repeat("repeated log line\n", 300)
+	// Build output with a progress run: the build-output stage collapses the run
+	// into one count line. This handler is built without a settings-backed
+	// TokenSaverConfig (so per-config dedup is off); build-output shrinking is
+	// content-driven, so it still applies when saving is on.
+	var toolLog strings.Builder
+	for i := 0; i < 200; i++ {
+		fmt.Fprintf(&toolLog, "   Compiling crate_%d v0.1.0\n", i)
+	}
+	toolLog.WriteString("    Finished dev [unoptimized] target(s) in 12.3s\n")
+	repeated := toolLog.String()
 	payload := map[string]any{
 		"model": "codex/gpt-5.1",
 		"input": []any{
@@ -309,8 +317,10 @@ func TestHandleResponses_TokenSaverBypass(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal body: %v", err)
 	}
-	// The JSON-escaped form of the repetitive output as it appears in the wire body.
+	// The JSON-escaped form of the tool output as it appears in the wire body,
+	// and the exact compressed form RTK is expected to forward instead.
 	outputJSON, _ := json.Marshal(repeated)
+	compressedJSON, _ := json.Marshal("Compiled 200 packages\n    Finished dev [unoptimized] target(s) in 12.3s")
 
 	newHandler := func(t *testing.T) (*ChatHandler, *httptest.Server, *[]byte) {
 		var received []byte
@@ -377,6 +387,9 @@ func TestHandleResponses_TokenSaverBypass(t *testing.T) {
 		}
 		if bytes.Contains(*received, outputJSON) {
 			t.Errorf("without the bypass header RTK should compress the repetitive output:\n%s", string(*received))
+		}
+		if !bytes.Contains(*received, compressedJSON) {
+			t.Errorf("without the bypass header the compressed build output should reach upstream:\n%s", string(*received))
 		}
 	})
 }

@@ -42,7 +42,12 @@ type RawFilterRules struct {
 	MaxLines         int              `json:"maxLines"`
 	HeadLines        int              `json:"headLines"`
 	TailLines        int              `json:"tailLines"`
+	MinLines         int              `json:"minLines"`
 	OnEmpty          string           `json:"onEmpty"`
+	// NoTruncate keeps every line of the filtered output: the filter lists a
+	// stream whose upstream counterpart has no line cap (git-status, listings,
+	// the generic fallback). The dropped middle is content the model needs.
+	NoTruncate bool `json:"noTruncate"`
 }
 
 type RawMatchOutput struct {
@@ -77,7 +82,9 @@ type RTKFilter struct {
 	MaxLines         int
 	HeadLines        int
 	TailLines        int
+	MinLines         int
 	OnEmpty          string
+	NoTruncate       bool
 }
 
 type CompiledMatchOutput struct {
@@ -212,7 +219,9 @@ func LoadFilters() []*RTKFilter {
 				MaxLines:         raw.Rules.MaxLines,
 				HeadLines:        raw.Rules.HeadLines,
 				TailLines:        raw.Rules.TailLines,
+				MinLines:         raw.Rules.MinLines,
 				OnEmpty:          raw.Rules.OnEmpty,
+				NoTruncate:       raw.Rules.NoTruncate,
 			}
 			loadedFilters = append(loadedFilters, f)
 		}
@@ -290,6 +299,33 @@ func isStructuredOutput(text string) bool {
 	return jsontext.Value(trimmed).IsValid(jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
 }
 
+// commandGatedFilter returns the loaded filter with the given id when the
+// command-known lane names its commands and the filter is enabled — the gate
+// a JSON filter file provides for a Go-side stage. An empty command never
+// gates: these stages are command-scoped, so content alone (a Read of a
+// saved report) stays intact.
+func commandGatedFilter(id, command string, cfg RTKConfig) *RTKFilter {
+	trimmed := strings.TrimSpace(command)
+	if trimmed == "" {
+		return nil
+	}
+	for _, f := range LoadFilters() {
+		if f.ID != id {
+			continue
+		}
+		if !IsFilterEnabled(f, cfg) {
+			return nil
+		}
+		for _, cmdRe := range f.Commands {
+			if cmdRe.MatchString(trimmed) {
+				return f
+			}
+		}
+		return nil
+	}
+	return nil
+}
+
 // MatchFilter finds the highest priority matching enabled filter for the given text or command.
 //
 // A filter is chosen by the command that produced the output whenever the
@@ -303,6 +339,42 @@ func isStructuredOutput(text string) bool {
 // includePattern matches and leaves unparseable JSON behind. The guard
 // therefore runs before every selection path: a command that names a filter
 // does not make the body prose.
+// disabledFilterIDs are the filters whose upstream counterpart is in
+// DISABLED_FILTERS (open-sse/rtk/constants.js): git-log, git-diff and grep.
+// A shape that matches one of them is passed through untouched in
+// CompressTextDetailedWithCommand, and the filter must not be selected by
+// command on some other text either: a `git diff` of a non-diff body would
+// still fire the filter's rules.
+var disabledFilterIDs = map[string]bool{
+	"git-diff":   true,
+	"git-log":    true,
+	"shell-grep": true,
+}
+
+// commandFilter returns the highest-priority enabled filter whose command
+// patterns match the given command, skipping the filters upstream disabled.
+//
+// A command is the most precise signal there is: it names the output, where a
+// shape only guesses at it. The disabled shapes (git-log, git-diff, grep) are
+// therefore checked against the command first and the shape second.
+func commandFilter(command string, cfg RTKConfig) *RTKFilter {
+	trimmedCmd := strings.TrimSpace(command)
+	if trimmedCmd == "" {
+		return nil
+	}
+	for _, f := range LoadFilters() {
+		if disabledFilterIDs[f.ID] || !IsFilterEnabled(f, cfg) {
+			continue
+		}
+		for _, cmdRe := range f.Commands {
+			if cmdRe.MatchString(trimmedCmd) {
+				return f
+			}
+		}
+	}
+	return nil
+}
+
 func MatchFilter(text string, command string, cfg RTKConfig) *RTKFilter {
 	filters := LoadFilters()
 	trimmedCmd := strings.TrimSpace(command)
@@ -318,17 +390,8 @@ func MatchFilter(text string, command string, cfg RTKConfig) *RTKFilter {
 	}
 
 	// Phase 1: Try command matching if command is provided
-	if trimmedCmd != "" {
-		for _, f := range filters {
-			if !IsFilterEnabled(f, cfg) {
-				continue
-			}
-			for _, cmdRe := range f.Commands {
-				if cmdRe.MatchString(trimmedCmd) {
-					return f
-				}
-			}
-		}
+	if f := commandFilter(trimmedCmd, cfg); f != nil {
+		return f
 	}
 
 	// Phase 2: Try pattern matching against the content.
@@ -343,7 +406,7 @@ func MatchFilter(text string, command string, cfg RTKConfig) *RTKFilter {
 	// When the command could not be resolved, content matching is all there is,
 	// so it stays available.
 	for _, f := range filters {
-		if !IsFilterEnabled(f, cfg) {
+		if disabledFilterIDs[f.ID] || !IsFilterEnabled(f, cfg) {
 			continue
 		}
 		// Skip generic-output in first pass so specific filters match first
@@ -473,9 +536,13 @@ func ApplyRTKFilter(f *RTKFilter, text string, maxLinesLimit int) (string, []str
 	}
 
 	// 5. Line truncation (smart truncation using filter's maxLines or config maxLines)
+	// A filter that declares noTruncate keeps every line.
 	effMaxLines := f.MaxLines
 	if effMaxLines <= 0 || (maxLinesLimit > 0 && maxLinesLimit < effMaxLines) {
 		effMaxLines = maxLinesLimit
+	}
+	if f.NoTruncate {
+		effMaxLines = 0
 	}
 	if effMaxLines > 0 && len(lines) > effMaxLines {
 		headCount := f.HeadLines

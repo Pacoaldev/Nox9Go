@@ -1,0 +1,21 @@
+{
+  "id": "test-coverage",
+  "label": "Test coverage",
+  "description": "Collapse file rows at or above the coverage threshold in pytest-cov and jest/vitest/go coverage reports (Go stage); the header, under-threshold rows and the TOTAL row stay verbatim. Tables with fewer than 30 file rows pass through untouched.",
+  "category": "test",
+  "priority": 89,
+  "match": {
+    "outputTypes": ["test-coverage"],
+    "commands": [
+      "pytest.*--cov",
+      "go test.*-cover",
+      "(?:jest|vitest|npm\\s+(?:run\\s+)?test).*--coverage"
+    ],
+    "patterns": []
+  },
+  "rules": {
+    "deduplicate": false,
+    "maxLines": 500
+  },
+  "preserve": {}
+}

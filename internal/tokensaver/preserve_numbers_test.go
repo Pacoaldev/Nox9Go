@@ -11,7 +11,7 @@ import (
 // coerces numbers to float64 and changes their representation. UseNumber()
 // preserves the original literal.
 func TestCompressMessages_PreservesNumericFields(t *testing.T) {
-	bigContent := strings.Repeat("x", MinCompressSize+10)
+	bigContent := strings.Repeat("x", 9000)
 	body := []byte(`{
 		"model": "gpt-4o",
 		"temperature": 0.7,

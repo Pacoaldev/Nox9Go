@@ -1,0 +1,48 @@
+{
+  "id": "kubectl-logs",
+  "label": "kubectl logs",
+  "description": "Keep the kubectl logs error/crash window verbatim while dropping timestamped INFO/DEBUG request lines; streams under 100 lines pass through untouched (minLines).",
+  "category": "docker",
+  "priority": 77,
+  "match": {
+    "outputTypes": ["kubectl-logs"],
+    "commands": ["^kubectl\\s+logs\\b"],
+    "patterns": []
+  },
+  "rules": {
+    "stripAnsi": true,
+    "includePatterns": [
+      "error",
+      "warn",
+      "fatal",
+      "panic",
+      "exception",
+      "traceback",
+      "CrashLoopBackOff",
+      "ImagePullBackOff",
+      "ErrImagePull",
+      "OOMKilled",
+      "Killing",
+      "BackOff",
+      "Unhealthy",
+      "Evicted",
+      "restart",
+      "Error from server",
+      "\\.\\.\\. \\(repeated \\d+ times\\)"
+    ],
+    "dropPatterns": [
+      "^\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z?\\s+(?:INFO|DEBUG|TRACE|NOTICE)\\b",
+      "^I\\d{4} \\d{2}:\\d{2}:\\d{2}\\.\\d+\\s+\\d+\\s"
+    ],
+    "deduplicate": true,
+    "maxLines": 200,
+    "headLines": 40,
+    "tailLines": 30,
+    "minLines": 100,
+    "onEmpty": "kubectl logs: ok"
+  },
+  "preserve": {
+    "errorPatterns": ["error", "fatal", "panic", "BackOff", "OOMKilled"],
+    "summaryPatterns": []
+  }
+}

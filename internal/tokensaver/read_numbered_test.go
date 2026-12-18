@@ -7,16 +7,16 @@ import (
 	"testing"
 )
 
-// Upstream has no tool-name protection at all: it selects its filter by the
-// shape of the content (open-sse/rtk/autodetect.js), and a long line-numbered
-// file dump — the shape Cursor's and Codex's read_file produce — is the one
-// shape it truncates safely. The head and the tail are kept and the cut is
-// marked, so the content stays recognisable.
+// The read-numbered shape: a Cursor/Codex read_file result, where every line
+// is prefixed with its line number ("  1|content").
 //
-// This port keeps a protected-tool list (PR #454), so a read or a grep result
-// reached the model intact even when it was a line-numbered dump. That is the
-// parity gap this file pins: the shape is truncated the way upstream truncates
-// it, and every other read/grep result stays byte-for-byte intact.
+// Upstream put read-numbered and smart-truncate in DISABLED_FILTERS
+// (open-sse/rtk/constants.js) and exempted Read results from every lossy
+// transform (open-sse/rtk/index.js): truncating the middle of a file the model
+// may quote back in a later Edit drops content it needs. The shape test stays
+// because two other rules read it — a padded numbered gutter must not be
+// mistaken for `git status --porcelain` (#5957), and a disabled shape must not
+// fall through to another filter.
 
 // numberedDump builds a Cursor/Codex read_file result: every line is prefixed
 // with its line number.
@@ -96,165 +96,34 @@ func toolContent(t *testing.T, body []byte) string {
 	return ""
 }
 
-// The read-numbered shape of a protected tool's result is truncated the way
-// upstream truncates it: head and tail kept, the cut marked.
-func TestProtectedReadResultThatIsALineNumberedDumpIsTruncated(t *testing.T) {
-	content := numberedDump(300)
-	out, changed := CompressMessagesWithConfig(toolBody(t, "read", content), DefaultRTKConfig())
-	if !changed {
-		t.Fatal("a line-numbered dump under a protected tool was not compressed")
-	}
-
-	got := toolContent(t, out)
-	t.Logf("bytes before=%d after=%d (%.2fx)", len(content), len(got), float64(len(content))/float64(len(got)))
-
-	if !strings.Contains(got, "... +120 lines truncated (file continues)") {
-		t.Errorf("the upstream marker is missing from the truncated result")
-	}
-
-	lines := strings.Split(got, "\n")
-	if want := SmartTruncHead + 1 + SmartTruncTail; len(lines) != want {
-		t.Errorf("truncated result has %d lines, want %d", len(lines), want)
-	}
-
-	// The head and the tail are kept, byte for byte.
-	original := strings.Split(content, "\n")
-	for _, i := range []int{0, 1, 59, 119} {
-		if lines[i] != original[i] {
-			t.Errorf("head line %d = %q, want %q", i, lines[i], original[i])
-		}
-	}
-	tailStart := len(lines) - SmartTruncTail
-	for _, i := range []int{tailStart, tailStart + 1, len(lines) - 1} {
-		want := original[len(original)-SmartTruncTail+(i-tailStart)]
-		if lines[i] != want {
-			t.Errorf("tail line %d = %q, want %q", i, lines[i], want)
-		}
-	}
-
-	// The middle is gone, and the marker says so.
-	if strings.Contains(got, original[150]) {
-		t.Error("the middle of the dump was not truncated")
-	}
-}
-
-// The same shape under a grep is truncated the same way: the shape decides,
-// not the tool.
-func TestProtectedGrepResultThatIsALineNumberedDumpIsTruncated(t *testing.T) {
-	content := numberedDump(300)
-
-	readOut, _ := CompressMessagesWithConfig(toolBody(t, "read", content), DefaultRTKConfig())
-	grepOut, changed := CompressMessagesWithConfig(toolBody(t, "grep", content), DefaultRTKConfig())
-	if !changed {
-		t.Fatal("a line-numbered dump under a protected tool was not compressed")
-	}
-
-	readContent := toolContent(t, readOut)
-	grepContent := toolContent(t, grepOut)
-	if readContent != grepContent {
-		t.Errorf("the read and the grep result were truncated differently:\nread:\n%s\ngrep:\n%s",
-			readContent, grepContent)
-	}
-	t.Logf("bytes before=%d after=%d (read and grep)", len(content), len(grepContent))
-	if !strings.Contains(grepContent, "... +120 lines truncated (file continues)") {
-		t.Error("the upstream marker is missing from the truncated grep result")
-	}
-}
-
-// A protected tool's result that is not a line-numbered dump is left exactly
-// as it was. The protected list exists so the content the agent asked for
-// reaches the model intact, and only the one shape upstream truncates safely
-// is let through.
-func TestProtectedReadResultThatIsNotALineNumberedDumpIsUntouched(t *testing.T) {
-	content := plainDump(300)
-	body := toolBody(t, "read", content)
-
-	out, changed := CompressMessagesWithConfig(body, DefaultRTKConfig())
-	if changed {
-		t.Error("a non-line-numbered read result was compressed")
-	}
-	if got := toolContent(t, out); got != content {
-		t.Errorf("the read result was rewritten:\ngot:  %q\nwant: %q", got, content)
-	}
-	if string(out) != string(body) {
-		t.Errorf("the body was rewritten: %d bytes -> %d bytes", len(body), len(out))
-	}
-	t.Logf("bytes before=%d after=%d (unchanged)", len(content), len(toolContent(t, out)))
-}
-
-// A line-numbered dump that is shorter than upstream's threshold is left
-// alone: upstream only truncates a dump of at least SMART_TRUNCATE_MIN_LINES
-// (250) lines.
-func TestLineNumberedDumpBelowTheLineThresholdIsUntouched(t *testing.T) {
-	for _, lines := range []int{1, 100, 249} {
-		t.Run(fmt.Sprintf("%d lines", lines), func(t *testing.T) {
-			content := numberedDump(lines)
-			body := toolBody(t, "read", content)
-
-			out, changed := CompressMessagesWithConfig(body, DefaultRTKConfig())
+// A Read result is never rewritten, whatever its shape: the agent asked for
+// those bytes, and a later Edit may quote them back verbatim.
+func TestReadResultIsNeverTruncated(t *testing.T) {
+	content := numberedDump(400)
+	for _, name := range []string{"read", "Read", "read_file", "view"} {
+		t.Run(name, func(t *testing.T) {
+			out, changed := CompressMessagesWithConfig(toolBody(t, name, content), DefaultRTKConfig())
 			if changed {
-				t.Error("a dump below the line threshold was compressed")
+				t.Error("a Read result was rewritten")
 			}
 			if got := toolContent(t, out); got != content {
-				t.Error("the read result was rewritten")
+				t.Errorf("Read result changed (%d -> %d bytes)", len(content), len(got))
 			}
 		})
 	}
 }
 
-// A dump whose leading lines are only partly line-numbered is not the shape
-// upstream's read-numbered filter is written for: upstream requires at least
-// READ_NUMBERED_MIN_HIT_RATIO (0.7) of the sampled lines to look like
-// "  N|content".
-func TestLineNumberedDumpBelowTheHitRatioIsUntouched(t *testing.T) {
-	parts := make([]string, 0, 300)
-	for i := 1; i <= 300; i++ {
-		if i <= 69 {
-			parts = append(parts, fmt.Sprintf("%3d|content line %d with some text", i, i))
-			continue
-		}
-		parts = append(parts, fmt.Sprintf("plain content line %d with some text", i))
-	}
-	content := strings.Join(parts, "\n")
-
-	// The ratio the shape test computes on this content.
-	ratio := float64(69) / float64(100)
-	t.Logf("hit ratio = %.2f (threshold %.2f)", ratio, ReadNumberedMinHitRatio)
-	if ratio >= ReadNumberedMinHitRatio {
-		t.Fatalf("the fixture no longer exercises the ratio rule: %.2f", ratio)
-	}
-
-	body := toolBody(t, "read", content)
-	out, changed := CompressMessagesWithConfig(body, DefaultRTKConfig())
+// The numbered-dump shape is disabled for every tool, not only Read: the
+// middle of such a dump is content the model may need.
+func TestNumberedDumpIsNotTruncatedOnTheGenericPath(t *testing.T) {
+	content := numberedDump(300)
+	out, changed := CompressMessagesWithConfig(toolBody(t, "shell", content), DefaultRTKConfig())
 	if changed {
-		t.Error("a dump below the hit ratio was compressed")
+		t.Error("a line-numbered dump was rewritten")
 	}
 	if got := toolContent(t, out); got != content {
-		t.Error("the read result was rewritten")
+		t.Errorf("numbered dump changed (%d -> %d bytes)", len(content), len(got))
 	}
-}
-
-// The generic path is not touched by this shape rule: a tool that is not on
-// the protected list keeps whatever the generic path did with the content.
-func TestGenericPathIsUnchangedForALineNumberedDump(t *testing.T) {
-	content := numberedDump(300)
-	cfg := DefaultRTKConfig()
-
-	before := CompressTextWithCommand(content, "", cfg)
-	after := CompressTextWithCommand(content, "", cfg)
-	if before != after {
-		t.Error("the generic path is not deterministic")
-	}
-
-	out, changed := CompressMessagesWithConfig(toolBody(t, "shell", content), cfg)
-	if !changed {
-		t.Fatal("the generic path no longer compresses the dump")
-	}
-	got := toolContent(t, out)
-	if strings.Contains(got, "... +120 lines truncated (file continues)") {
-		t.Error("the read-numbered marker leaked into the generic path")
-	}
-	t.Logf("generic path bytes before=%d after=%d", len(content), len(got))
 }
 
 // The shape test is upstream's: at least 250 lines, and at least 70% of the
@@ -301,23 +170,46 @@ func TestLineNumberedShapeThresholds(t *testing.T) {
 	}
 }
 
-// The truncation keeps upstream's marker and upstream's kept-line counts.
-func TestCompressReadNumberedMatchesUpstreamShape(t *testing.T) {
-	content := numberedDump(400)
-	got := compressReadNumbered(content)
-
-	lines := strings.Split(got, "\n")
-	if want := SmartTruncHead + 1 + SmartTruncTail; len(lines) != want {
-		t.Errorf("truncated dump has %d lines, want %d", len(lines), want)
+// The numbered-view guard is upstream's: at least 3 non-empty sampled lines,
+// and at least 60% of them look like "  N|content". A padded line-number gutter
+// ("   200|...") mimics the two porcelain status columns, so this guard is what
+// stops a View result being read as `git status` (#5957).
+func TestIsMostlyNumberedView(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+		want bool
+	}{
+		{
+			name: "a padded numbered gutter is a numbered view",
+			text: strings.Join([]string{
+				"   200|func foo() error { return nil }",
+				"   201|func bar() error { return nil }",
+				"   202|func baz() error { return nil }",
+			}, "\n"),
+			want: true,
+		},
+		{
+			name: "git porcelain is not a numbered view",
+			text: "## main\n M src/a.js\n?? new.txt\nA  src/b.js",
+			want: false,
+		},
+		{
+			name: "two lines cannot say",
+			text: "   200|one\n   201|two",
+			want: false,
+		},
+		{
+			name: "a mostly plain sample is not a numbered view",
+			text: "1|only one numbered\nplain two\nplain three\nplain four",
+			want: false,
+		},
 	}
-	wantMarker := fmt.Sprintf("... +%d lines truncated (file continues)", 400-SmartTruncHead-SmartTruncTail)
-	if lines[SmartTruncHead] != wantMarker {
-		t.Errorf("marker = %q, want %q", lines[SmartTruncHead], wantMarker)
-	}
-
-	// A dump below the threshold is returned untouched.
-	small := numberedDump(100)
-	if got := compressReadNumbered(small); got != small {
-		t.Error("a dump below the threshold was truncated")
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isMostlyNumberedView(tc.text); got != tc.want {
+				t.Errorf("isMostlyNumberedView() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

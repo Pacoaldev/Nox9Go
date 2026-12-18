@@ -34,6 +34,7 @@ type TokenSaverConfig struct {
 	systemPromptEnabled     bool
 	systemPromptPrefix      string
 	systemPromptSuffix      string
+	systemPromptPairs       []tokensaver.ExamplePair
 	injectionGuardEnabled   bool
 	semanticCacheEnabled    bool
 	semanticCacheTTL        int
@@ -83,6 +84,7 @@ func NewTokenSaverConfig(rtk, caveman, ponytail bool) *TokenSaverConfig {
 		systemPromptEnabled:     false,
 		systemPromptPrefix:      "",
 		systemPromptSuffix:      "",
+		systemPromptPairs:       nil,
 		injectionGuardEnabled:   true, // on by default; toggle via settings
 		// Off by default. The URL is a default the panel fills in, not a
 		// decision, so it starts "not configured" and stays that way until an
@@ -220,6 +222,21 @@ func (c *TokenSaverConfig) SetSystemPrompt(enabled bool, prefix, suffix string) 
 	c.systemPromptEnabled = enabled
 	c.systemPromptPrefix = prefix
 	c.systemPromptSuffix = suffix
+}
+
+// SystemPromptPairs returns the example user/assistant exchanges prepended
+// before the first real conversation turn.
+func (c *TokenSaverConfig) SystemPromptPairs() []tokensaver.ExamplePair {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return append([]tokensaver.ExamplePair(nil), c.systemPromptPairs...)
+}
+
+// SetSystemPromptPairs replaces the example user/assistant exchanges.
+func (c *TokenSaverConfig) SetSystemPromptPairs(pairs []tokensaver.ExamplePair) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.systemPromptPairs = append([]tokensaver.ExamplePair(nil), pairs...)
 }
 
 // InjectionGuardEnabled reports whether the prompt-injection detector is on.
@@ -394,6 +411,10 @@ func (c *TokenSaverConfig) UpdateFromSettings(s *db.SettingsData) {
 	c.systemPromptEnabled = s.SystemPromptEnabled
 	c.systemPromptPrefix = s.SystemPromptPrefix
 	c.systemPromptSuffix = s.SystemPromptSuffix
+	c.systemPromptPairs = nil
+	for _, p := range s.SystemPromptPairs {
+		c.systemPromptPairs = append(c.systemPromptPairs, tokensaver.ExamplePair{User: p.User, Assistant: p.Assistant})
+	}
 	c.semanticCacheEnabled = s.SemanticCacheEnabled
 	if s.SemanticCacheTTL > 0 {
 		c.semanticCacheTTL = s.SemanticCacheTTL

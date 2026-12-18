@@ -100,6 +100,20 @@ func isCatEnabled(cfg RTKConfig, cat string) bool {
 	return enabled
 }
 
+// filterEnabledByID reports whether a Go-side stage filter that has no JSON
+// rule file of its own (base64-blob, git-diff-lockfile) is enabled. The
+// per-filter override is the only switch such a stage answers to, and it
+// defaults to enabled.
+func filterEnabledByID(cfg RTKConfig, id string) bool {
+	if cfg.Filters == nil {
+		return true
+	}
+	if enabled, ok := cfg.Filters[id]; ok {
+		return enabled
+	}
+	return true
+}
+
 // DeduplicateLines collapses consecutive identical lines into a summary count.
 func DeduplicateLines(s string) (string, bool) {
 	lines := strings.Split(s, "\n")
@@ -139,12 +153,13 @@ func DeduplicateLines(s string) (string, bool) {
 func DetectCategory(s string) string {
 	trimmed := strings.TrimSpace(s)
 	// Git
-	if strings.HasPrefix(trimmed, "diff --git") || strings.HasPrefix(trimmed, "--- a/") ||
-		reGitLogLine.MatchString(trimmed) ||
-		strings.Contains(trimmed, "On branch ") ||
+	statusMarkers := strings.Contains(trimmed, "On branch ") ||
 		strings.Contains(trimmed, "Changes to be committed:") ||
 		strings.Contains(trimmed, "Changes not staged for commit:") ||
-		strings.Contains(trimmed, "Untracked files:") {
+		strings.Contains(trimmed, "Untracked files:")
+	if strings.HasPrefix(trimmed, "diff --git") || strings.HasPrefix(trimmed, "--- a/") ||
+		reGitLogLine.MatchString(trimmed) ||
+		(statusMarkers && !isMostlyNumberedView(trimmed)) {
 		return "git"
 	}
 	// Build / Compiler
@@ -183,8 +198,52 @@ func DetectCategory(s string) string {
 	return "general"
 }
 
+// rePorcelainStatusLine matches a `git status --porcelain` entry: two status
+// columns and a space.
+var rePorcelainStatusLine = regexp.MustCompile(`^[ MADRCU?!][ MADRCU?!] `)
+
+// reLongFormStatus matches an entry of the long `git status` form.
+var reLongFormStatus = regexp.MustCompile(`^(?:modified|new file|deleted|renamed|both modified|both added|both deleted|copied):`)
+
+// reNothingToCommit matches the explicit clean marker a status listing prints.
+var reNothingToCommit = regexp.MustCompile(`(?i)nothing to commit`)
+
+// hasGitStatusSignal reports whether the text carries anything a git status
+// listing prints: a branch line, at least one status entry, or the explicit
+// clean marker. Upstream's gitStatus returns its input untouched when nothing
+// parsed and there is no clean marker, instead of fabricating a summary
+// (open-sse/rtk/filters/gitStatus.js, #5957).
+func hasGitStatusSignal(s string) bool {
+	if reNothingToCommit.MatchString(s) {
+		return true
+	}
+	for _, line := range strings.Split(s, "\n") {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(trimmed, "On branch "), strings.HasPrefix(trimmed, "## "),
+			strings.HasPrefix(trimmed, "Your branch "), strings.HasPrefix(trimmed, "Changes "),
+			strings.HasPrefix(trimmed, "Untracked files:"), strings.HasPrefix(trimmed, "Unmerged paths:"):
+			return true
+		}
+		if rePorcelainStatusLine.MatchString(line) || reLongFormStatus.MatchString(trimmed) {
+			return true
+		}
+		if strings.HasPrefix(line, "\t") && trimmed != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // CompressGitStatus strips verbose explanatory tips from git status output.
+//
+// A text that is not a status listing is returned byte for byte: a padded
+// line-numbered view is never porcelain (#5957), and neither is prose that
+// merely quotes one of the hint lines.
 func CompressGitStatus(s string) string {
+	if isMostlyNumberedView(s) || !hasGitStatusSignal(s) {
+		return s
+	}
 	lines := strings.Split(s, "\n")
 	result := make([]string, 0, len(lines))
 	for _, l := range lines {
@@ -200,29 +259,169 @@ func CompressGitStatus(s string) string {
 	return strings.Join(result, "\n")
 }
 
-// CompressBuildOutput filters verbose build compiler outputs down to errors and summaries.
+// buildDeprecationKeep and buildWarnKeep are upstream's DEPRECATION_KEEP and
+// NPM_WARN_KEEP (open-sse/rtk/filters/buildOutput.js): the first lines of each
+// kind stay verbatim and the rest are counted in one line at the position of
+// the first dropped one.
+const (
+	buildDeprecationKeep = 3
+	buildWarnKeep        = 5
+)
+
+type buildProgressKind struct {
+	re      *regexp.Regexp
+	summary func(n int) string
+}
+
+// buildProgressKinds are the consecutive progress runs upstream collapses, in
+// place, into a single count line.
+var buildProgressKinds = []buildProgressKind{
+	{
+		re:      regexp.MustCompile(`(?i)^Compiling\s+\S+`),
+		summary: func(n int) string { return "Compiled " + itoa(n) + " packages" },
+	},
+	{
+		re:      regexp.MustCompile(`(?i)^(?:(?:Downloading|Downloaded)\s+\S+|Fetching\s+)`),
+		summary: func(n int) string { return "Downloaded " + itoa(n) + " packages" },
+	},
+	{
+		re:      regexp.MustCompile(`(?i)^(?:Collecting\s+\S+|Using cached\s+\S+|Requirement already satisfied:)`),
+		summary: func(n int) string { return "Resolved " + itoa(n) + " pip requirement lines" },
+	},
+}
+
+var (
+	reBuildDeprecatedLine = regexp.MustCompile(`(?i)^npm warn deprecated`)
+	reBuildWarnLine       = regexp.MustCompile(`(?i)^(?:npm|yarn) warn`)
+)
+
+func buildProgressKindOf(trimmed string) *buildProgressKind {
+	if trimmed == "" {
+		return nil
+	}
+	for i := range buildProgressKinds {
+		if buildProgressKinds[i].re.MatchString(trimmed) {
+			return &buildProgressKinds[i]
+		}
+	}
+	return nil
+}
+
+// reBuildOutputShape is upstream's RE_BUILD_OUTPUT (open-sse/rtk/autodetect.js):
+// the shape autodetect recognises as build tool output.
+var reBuildOutputShape = regexp.MustCompile(`(?im)^(?:npm (?:warn|error|ERR!)|yarn (?:warn|error)|\s*Compiling\s+\S+|\s*Downloading\s+\S+|added \d+ package|\[ERROR\]|BUILD (?:SUCCESS|FAILED)|\s*Finished\s+|Successfully (?:installed|built)|ERROR:)`)
+
+// isBuildOutputShape reports whether the leading window of the text looks like
+// build tool output (upstream peeks DETECT_WINDOW chars).
+func isBuildOutputShape(text string) bool {
+	head := text
+	if len(head) > DetectWindow {
+		head = head[:DetectWindow]
+	}
+	return reBuildOutputShape.MatchString(head)
+}
+
+// CompressBuildOutput compresses build tool output the way upstream's
+// buildOutput filter does: order-preserving and conservative. Every line is
+// kept verbatim except
+//
+//   - consecutive progress lines (Compiling / Downloading / pip resolve) → one count line
+//   - `npm warn deprecated` beyond the first buildDeprecationKeep → one count line
+//   - `npm warn` / `yarn warn` beyond the first buildWarnKeep → one count line
+//   - runs of blank lines → a single blank line
+//
+// Unrecognized lines (test failures, stack traces, assertion diffs) are never
+// dropped. The maxLines argument is unused: upstream's buildOutput has no line
+// cap, and a cap here is what used to drop the failure detail that follows an
+// npm warn header (open-sse/rtk/filters/buildOutput.js).
 func CompressBuildOutput(s string, maxLines int) string {
+	_ = maxLines
 	lines := strings.Split(s, "\n")
-	if len(lines) <= maxLines {
+	out := make([]string, 0, len(lines))
+
+	var runKind *buildProgressKind
+	var runLines []string
+	flushRun := func() {
+		if runKind == nil {
+			return
+		}
+		if len(runLines) > 1 {
+			out = append(out, runKind.summary(len(runLines)))
+		} else {
+			out = append(out, runLines...)
+		}
+		runKind = nil
+		runLines = nil
+	}
+
+	// Overflow counters are rendered at the position of the first dropped line.
+	deprecations := 0
+	deprecationSlot := -1
+	npmWarnings := 0
+	npmWarnSlot := -1
+	prevBlank := false
+
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+
+		if kind := buildProgressKindOf(trimmed); kind != nil {
+			if runKind != kind {
+				flushRun()
+			}
+			runKind = kind
+			runLines = append(runLines, line)
+			prevBlank = false
+			continue
+		}
+		flushRun()
+
+		if trimmed == "" {
+			if !prevBlank {
+				out = append(out, line)
+			}
+			prevBlank = true
+			continue
+		}
+		prevBlank = false
+
+		if reBuildDeprecatedLine.MatchString(trimmed) {
+			deprecations++
+			if deprecations <= buildDeprecationKeep {
+				out = append(out, line)
+			} else if deprecationSlot == -1 {
+				deprecationSlot = len(out)
+				out = append(out, "")
+			}
+			continue
+		}
+
+		if reBuildWarnLine.MatchString(trimmed) {
+			npmWarnings++
+			if npmWarnings <= buildWarnKeep {
+				out = append(out, line)
+			} else if npmWarnSlot == -1 {
+				npmWarnSlot = len(out)
+				out = append(out, "")
+			}
+			continue
+		}
+
+		out = append(out, line)
+	}
+	flushRun()
+
+	if deprecationSlot != -1 {
+		out[deprecationSlot] = "... +" + itoa(deprecations-buildDeprecationKeep) + " more deprecated packages"
+	}
+	if npmWarnSlot != -1 {
+		out[npmWarnSlot] = "... +" + itoa(npmWarnings-buildWarnKeep) + " more warnings"
+	}
+
+	result := strings.TrimRight(strings.Join(out, "\n"), "\n")
+	if result == "" {
 		return s
 	}
-	// Keep errors and warnings
-	var errors []string
-	for _, l := range lines {
-		lower := strings.ToLower(l)
-		if strings.Contains(lower, "error") || strings.Contains(lower, "failed") || strings.Contains(lower, "warning") {
-			errors = append(errors, l)
-		}
-	}
-	if len(errors) > 0 && len(errors) < len(lines) {
-		if len(errors) > maxLines {
-			head := errors[:maxLines/2]
-			tail := errors[len(errors)-maxLines/2:]
-			return strings.Join(head, "\n") + fmt.Sprintf("\n... (%d build diagnostics truncated)\n", len(errors)-maxLines) + strings.Join(tail, "\n")
-		}
-		return strings.Join(errors, "\n")
-	}
-	return smartTruncateLines(lines, maxLines, nil)
+	return result
 }
 
 // CompressTestOutput filters test output to highlight failures and summarize passes.
@@ -395,7 +594,6 @@ func CompressTextDetailed(text string, cfg RTKConfig) RTKCompressResult {
 // be resolved, and only the content-scoped filters apply in that case.
 func CompressTextDetailedWithCommand(text string, command string, cfg RTKConfig) RTKCompressResult {
 	origLen := len(text)
-	origTokens := (origLen + 3) / 4
 	if origLen == 0 {
 		return RTKCompressResult{
 			OriginalTokens:   0,
@@ -411,6 +609,22 @@ func CompressTextDetailedWithCommand(text string, command string, cfg RTKConfig)
 	maxLines, maxChars := resolveLimits(cfg)
 	techniques := make([]string, 0, 4)
 	curr := text
+
+	// 0. Shapes upstream disables pass through untouched:
+	// DISABLED_FILTERS in open-sse/rtk/constants.js names git-log, git-diff,
+	// grep, read-numbered and smart-truncate, because a lossy filter on one of
+	// them can silently drop the middle of a read file, the context of a diff,
+	// or the ERROR line of a log the detector mistook for grep output. No
+	// fall-through to another filter either: a later detector would mangle the
+	// text differently.
+	if shape := disabledFilterShape(text); shape != "" && commandFilter(command, cfg) == nil {
+		if shape == "git-diff" {
+			if c, did := applyGitDiffLockfile(strings.TrimSpace(text), command, cfg); did {
+				return newCompressResult(origLen, c, "git", []string{"git-diff-lockfile"})
+			}
+		}
+		return newCompressResult(origLen, text, DetectCategory(text), []string{"none"})
+	}
 
 	// 1. Line deduplication
 	if cfg.Deduplicate {
@@ -428,98 +642,164 @@ func CompressTextDetailedWithCommand(text string, command string, cfg RTKConfig)
 	}
 	cat := DetectCategory(trimmed)
 
-	// 2. Filter matching (OmniRoute 55 RTK Filters & category filtering)
-	matchedFilter := MatchFilter(trimmed, command, cfg)
-	if matchedFilter != nil {
-		cat = matchedFilter.Category
-		filtered, filterTechs := ApplyRTKFilter(matchedFilter, trimmed, maxLines)
-		if filtered != trimmed {
-			curr = filtered
-			techniques = append(techniques, filterTechs...)
+	// 2. Command-gated Go stages: cross-line collapses the JSON rule schema
+	// cannot express (coverage tables, hexdump row runs) run before filter
+	// matching; when they decline, the JSON filters apply as before.
+	var matchedFilter *RTKFilter
+	skipTruncate := false
+	if c, did := applyCoverageStage(trimmed, command, cfg); did {
+		curr = c
+		cat = "test"
+		techniques = append(techniques, "test-coverage")
+	} else if c, did := applyHexdumpStage(trimmed, command, cfg); did {
+		curr = c
+		cat = "system"
+		techniques = append(techniques, "hexdump")
+	} else {
+		matchedFilter = MatchFilter(trimmed, command, cfg)
+		// Min-save floor: a stream under the filter's minLines passes through
+		// untouched. The count is of the stream as it arrived — the line-dedup
+		// step above has already collapsed identical runs by the time the
+		// filter sees the text.
+		if matchedFilter != nil && matchedFilter.MinLines > 0 && strings.Count(text, "\n")+1 < matchedFilter.MinLines {
+			matchedFilter = nil
 		}
-	} else if isCatEnabled(cfg, cat) {
-		switch cat {
-		case "git":
-			if isGitDiff(trimmed) {
-				c := compressGitDiff(trimmed)
-				if c != trimmed {
-					curr = c
-					techniques = append(techniques, "git-diff-filter")
-				}
-			} else if isGitLog(trimmed) {
-				c := compressGitLog(trimmed)
-				if c != trimmed {
-					curr = c
-					techniques = append(techniques, "git-log-filter")
-				}
-			} else if strings.Contains(trimmed, "On branch ") || strings.Contains(trimmed, "Changes to be committed:") {
-				c := CompressGitStatus(trimmed)
-				if c != trimmed {
-					curr = c
-					techniques = append(techniques, "git-status-filter")
-				}
-			}
-		case "build":
-			c := CompressBuildOutput(trimmed, maxLines)
-			if c != trimmed {
+		// Build output is recognised before the generic fallback, as upstream's
+		// autodetect orders it (RE_BUILD_OUTPUT): the generic fallback only
+		// dedupes, it never collapses a progress run.
+		if matchedFilter != nil && matchedFilter.ID == "generic-output" && isBuildOutputShape(trimmed) {
+			if c := CompressBuildOutput(trimmed, maxLines); c != trimmed {
 				curr = c
-				techniques = append(techniques, "build-filter")
+				techniques = append(techniques, "build-output")
 			}
-		case "test":
-			c := CompressTestOutput(trimmed, maxLines)
-			if c != trimmed {
-				curr = c
-				techniques = append(techniques, "test-filter")
-			}
-		case "package":
-			c := CompressPackageOutput(trimmed, maxLines)
-			if c != trimmed {
-				curr = c
-				techniques = append(techniques, "package-filter")
-			}
-		case "docker", "system":
-			if isTreeOutput(trimmed) {
-				c := compressTree(trimmed)
-				if c != trimmed {
-					curr = c
-					techniques = append(techniques, "tree-filter")
+			cat = "build"
+			skipTruncate = true
+			matchedFilter = nil
+		}
+		if matchedFilter != nil {
+			cat = matchedFilter.Category
+			// Cross-line rewrites the JSON rule schema cannot express: a lockfile
+			// hunk counter needs file state across lines, request collapsing needs
+			// a per-(method,path) counter, depth elision needs tree depth. They run
+			// before the filter's own rules, so the collapsed body — not the raw
+			// flood — is what the filter's line cap then sees.
+			body := trimmed
+			switch matchedFilter.ID {
+			case "devserver-requests":
+				if c, did := collapseDevserverRequests(body); did {
+					body = c
+					techniques = append(techniques, "devserver-requests")
 				}
-			} else if isGrepOutput(trimmed) {
-				c := compressGrep(trimmed)
-				if c != trimmed {
-					curr = c
-					techniques = append(techniques, "grep-filter")
-				}
-			} else if reDockerPsHeader.MatchString(trimmed) || reKubectlGetHeader.MatchString(trimmed) || rePsAuxHeader.MatchString(trimmed) || reLsLine.MatchString(trimmed) {
-				c := CompressContainerOutput(trimmed, maxLines)
-				if c != trimmed {
-					curr = c
-					techniques = append(techniques, "system-table-filter")
+			case "npm-ls":
+				if c, did := collapseNpmLs(body); did {
+					body = c
+					techniques = append(techniques, "npm-ls")
 				}
 			}
-		default:
-			// General fallback
-			if len(trimmed) >= MinCompressSize {
+			filtered, filterTechs := ApplyRTKFilter(matchedFilter, body, maxLines)
+			if filtered != trimmed {
+				curr = filtered
+				techniques = append(techniques, filterTechs...)
+			} else if body != trimmed {
+				curr = body
+			}
+		} else if isCatEnabled(cfg, cat) && !skipTruncate {
+			switch cat {
+			case "git":
 				if isGitDiff(trimmed) {
-					curr = compressGitDiff(trimmed)
-					techniques = append(techniques, "git-diff-filter")
+					c := compressGitDiff(trimmed)
+					if c != trimmed {
+						curr = c
+						techniques = append(techniques, "git-diff-filter")
+					}
 				} else if isGitLog(trimmed) {
-					curr = compressGitLog(trimmed)
-					techniques = append(techniques, "git-log-filter")
+					c := compressGitLog(trimmed)
+					if c != trimmed {
+						curr = c
+						techniques = append(techniques, "git-log-filter")
+					}
+				} else if strings.Contains(trimmed, "On branch ") || strings.Contains(trimmed, "Changes to be committed:") {
+					c := CompressGitStatus(trimmed)
+					if c != trimmed {
+						curr = c
+						techniques = append(techniques, "git-status-filter")
+					}
+				}
+			case "build":
+				c := CompressBuildOutput(trimmed, maxLines)
+				if c != trimmed {
+					curr = c
+					techniques = append(techniques, "build-filter")
+				}
+			case "test":
+				c := CompressTestOutput(trimmed, maxLines)
+				if c != trimmed {
+					curr = c
+					techniques = append(techniques, "test-filter")
+				}
+			case "package":
+				c := CompressPackageOutput(trimmed, maxLines)
+				if c != trimmed {
+					curr = c
+					techniques = append(techniques, "package-filter")
+				}
+			case "docker", "system":
+				if isTreeOutput(trimmed) {
+					c := compressTree(trimmed)
+					if c != trimmed {
+						curr = c
+						techniques = append(techniques, "tree-filter")
+					}
 				} else if isGrepOutput(trimmed) {
-					curr = compressGrep(trimmed)
-					techniques = append(techniques, "grep-filter")
-				} else if isTreeOutput(trimmed) {
-					curr = compressTree(trimmed)
-					techniques = append(techniques, "tree-filter")
+					c := compressGrep(trimmed)
+					if c != trimmed {
+						curr = c
+						techniques = append(techniques, "grep-filter")
+					}
+				} else if reDockerPsHeader.MatchString(trimmed) || reKubectlGetHeader.MatchString(trimmed) || rePsAuxHeader.MatchString(trimmed) || reLsLine.MatchString(trimmed) {
+					c := CompressContainerOutput(trimmed, maxLines)
+					if c != trimmed {
+						curr = c
+						techniques = append(techniques, "system-table-filter")
+					}
+				}
+			default:
+				// General fallback
+				if len(trimmed) >= MinCompressSize {
+					if isGitDiff(trimmed) {
+						curr = compressGitDiff(trimmed)
+						techniques = append(techniques, "git-diff-filter")
+					} else if isGitLog(trimmed) {
+						curr = compressGitLog(trimmed)
+						techniques = append(techniques, "git-log-filter")
+					} else if isGrepOutput(trimmed) {
+						curr = compressGrep(trimmed)
+						techniques = append(techniques, "grep-filter")
+					} else if isTreeOutput(trimmed) {
+						curr = compressTree(trimmed)
+						techniques = append(techniques, "tree-filter")
+					}
 				}
 			}
 		}
 	}
 
-	// 3. Smart line truncation if still over maxLines
+	// 2.5 Base64 blobs are mid-line runs no line-based filter can reach. They
+	// ride the command-known lane: an empty command is a Read of a saved body,
+	// never rewritten. The marker keeps JSON parseable, so the rewrite never
+	// fights the isStructuredOutput guard.
+	if command != "" && filterEnabledByID(cfg, "base64-blob") {
+		if c, did := collapseBase64Blobs(curr); did {
+			curr = c
+			techniques = append(techniques, "base64-blob")
+		}
+	}
+
+	// 3. Smart line truncation if still over maxLines. A filter that declares
+	// noTruncate (git-status, listings, the generic fallback) keeps every line:
+	// upstream removed those caps because the dropped middle is the content.
 	lines := strings.Split(curr, "\n")
-	if len(lines) > maxLines && len(curr) >= MinCompressSize {
+	if len(lines) > maxLines && len(curr) >= MinCompressSize && !filterNoTruncate(matchedFilter) && !skipTruncate {
 		curr = smartTruncateLines(lines, maxLines, matchedFilter)
 		techniques = append(techniques, "smart-truncation")
 	}
@@ -539,6 +819,12 @@ func CompressTextDetailedWithCommand(text string, command string, cfg RTKConfig)
 		techniques = append(techniques, "none")
 	}
 
+	return newCompressResult(origLen, curr, cat, techniques)
+}
+
+// newCompressResult computes the token accounting of one compression pass.
+func newCompressResult(origLen int, curr, cat string, techniques []string) RTKCompressResult {
+	origTokens := (origLen + 3) / 4
 	compLen := len(curr)
 	compTokens := (compLen + 3) / 4
 	savedTokens := origTokens - compTokens
@@ -549,7 +835,6 @@ func CompressTextDetailedWithCommand(text string, command string, cfg RTKConfig)
 	if origTokens > 0 && savedTokens > 0 {
 		savedPct = math.Round((float64(savedTokens)/float64(origTokens)*100.0)*10) / 10
 	}
-
 	return RTKCompressResult{
 		OriginalTokens:   origTokens,
 		CompressedTokens: compTokens,
@@ -559,4 +844,40 @@ func CompressTextDetailedWithCommand(text string, command string, cfg RTKConfig)
 		DetectedCategory: cat,
 		TechniquesUsed:   techniques,
 	}
+}
+
+// disabledFilterShape returns the source filter of a shape upstream disables
+// (DISABLED_FILTERS in open-sse/rtk/constants.js), or "" when the text is not
+// one of them.
+func disabledFilterShape(text string) string {
+	trimmed := strings.TrimSpace(text)
+	switch {
+	case isGitDiff(trimmed):
+		return "git-diff"
+	case isGitLog(trimmed):
+		return "git-log"
+	case isGrepOutput(trimmed):
+		return "grep"
+	case isLineNumberedDump(trimmed):
+		return "read-numbered"
+	}
+	return ""
+}
+
+// applyGitDiffLockfile runs the lockfile hunk collapse on the git-diff lane,
+// which is otherwise passed through untouched. It elides only lockfile hunks
+// behind a marker and leaves every other diff line verbatim.
+func applyGitDiffLockfile(text, command string, cfg RTKConfig) (string, bool) {
+	if !filterEnabledByID(cfg, "git-diff-lockfile") {
+		return text, false
+	}
+	if commandGatedFilter("git-diff", command, cfg) == nil {
+		return text, false
+	}
+	return collapseGitDiffLockfile(text)
+}
+
+// filterNoTruncate reports whether the matched filter keeps every line.
+func filterNoTruncate(f *RTKFilter) bool {
+	return f != nil && f.NoTruncate
 }

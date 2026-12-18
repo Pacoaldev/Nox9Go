@@ -291,7 +291,7 @@ func InjectSystemPromptClaude(body []byte, prompt string) ([]byte, bool) {
 			req["system"] = prompt
 		}
 	case []any:
-		// Text blocks: skip if already present, else append a text block.
+		// Text blocks: skip if already present, else insert a text block.
 		for _, block := range sys {
 			bMap, ok := block.(map[string]any)
 			if !ok {
@@ -301,7 +301,7 @@ func InjectSystemPromptClaude(body []byte, prompt string) ([]byte, bool) {
 				return body, false
 			}
 		}
-		req["system"] = append(sys, map[string]any{"type": "text", "text": prompt})
+		req["system"] = insertClaudeSystemBlock(sys, prompt)
 	case nil:
 		req["system"] = prompt
 	default:
@@ -313,6 +313,48 @@ func InjectSystemPromptClaude(body []byte, prompt string) ([]byte, bool) {
 		return body, false
 	}
 	return out, true
+}
+
+// insertClaudeSystemBlock places the injected block before the last cached
+// block, so the cached prefix stays the prefix it was — upstream
+// open-sse/rtk/systemInject.js:228.
+//
+// An OAuth-backed Anthropic node rejects Opus/Sonnet unless system[0] is the
+// Claude Code identity line (#5756). With a single cached block the splice
+// index is 0, so inserting there would move the identity to system[1]; when the
+// block at the splice index IS the identity, the prompt goes after it.
+func insertClaudeSystemBlock(sys []any, prompt string) []any {
+	insertAt := lastClaudeCacheIndex(sys)
+	if insertAt < 0 {
+		insertAt = len(sys)
+	}
+	if insertAt < len(sys) {
+		if block, ok := sys[insertAt].(map[string]any); ok {
+			if text, ok := block["text"].(string); ok && strings.HasPrefix(text, ClaudeCodeIdentityPrompt) {
+				insertAt++
+			}
+		}
+	}
+	out := make([]any, 0, len(sys)+1)
+	out = append(out, sys[:insertAt]...)
+	out = append(out, map[string]any{"type": "text", "text": prompt})
+	out = append(out, sys[insertAt:]...)
+	return out
+}
+
+// lastClaudeCacheIndex returns the index of the last system block that carries a
+// cache_control marker, or -1 when none does.
+func lastClaudeCacheIndex(sys []any) int {
+	for i := len(sys) - 1; i >= 0; i-- {
+		block, ok := sys[i].(map[string]any)
+		if !ok {
+			continue
+		}
+		if _, ok := block["cache_control"]; ok {
+			return i
+		}
+	}
+	return -1
 }
 
 // toMessageArray extracts []any from a JSON value that might be an array.
