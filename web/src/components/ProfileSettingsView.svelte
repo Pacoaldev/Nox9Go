@@ -72,6 +72,7 @@
     type DisplayCurrency
   } from '../lib/currency'
   import { setDisplayCurrency } from '../lib/currency.svelte'
+  import { globalStrategyOptions, resolveComboStrategy } from './combos/types'
   import {
     MODEL_HEALTH_DEFAULT_INTERVAL_MIN,
     MODEL_HEALTH_DEFAULT_THRESHOLD,
@@ -232,6 +233,16 @@
   }
   let stickyRoundRobinLimit = $state(3)
   let comboStrategy = $state('first-model')
+  // The select renders the resolved label, so a stored legacy `first-model`
+  // shows up as `fallback` instead of leaving the control blank. Picking an
+  // option writes that resolved strategy back into `comboStrategy` for saving.
+  let comboStrategyValue = $state('fallback')
+  $effect(() => {
+    comboStrategyValue = resolveComboStrategy(comboStrategy)
+  })
+  function onComboStrategyChange(e: Event) {
+    comboStrategy = (e.currentTarget as HTMLSelectElement).value
+  }
   let forceFallback = $state(false)
 
   // Feature Visibility: ids of the sidebar entries this deployment hides. The
@@ -307,7 +318,7 @@
       if (typeof settings.sessionTimeout === 'string') sessionTimeout = settings.sessionTimeout
       if (typeof settings.fallbackStrategy === 'string') fallbackStrategy = settings.fallbackStrategy
       if (typeof settings.stickyRoundRobinLimit === 'number') stickyRoundRobinLimit = settings.stickyRoundRobinLimit
-      if (typeof settings.comboStrategy === 'string') comboStrategy = settings.comboStrategy
+      if (typeof settings.comboStrategy === 'string') comboStrategy = resolveComboStrategy(settings.comboStrategy)
       if (typeof settings.forceFallback === 'boolean') forceFallback = settings.forceFallback
 
       // Global system prompt
@@ -349,7 +360,7 @@
         // Feature Visibility
         hiddenNav = orderHiddenNav(s.navVisibility)
         navOrder = normalizeNavOrder(s.navVisibility)
-        if (s.comboStrategy) comboStrategy = String(s.comboStrategy)
+        if (s.comboStrategy) comboStrategy = resolveComboStrategy(String(s.comboStrategy))
         if (typeof s.forceFallback === 'boolean') forceFallback = s.forceFallback
         enableSystemPrompt = !!s.systemPromptEnabled
         if (typeof s.systemPromptPrefix === 'string') systemPromptPrefix = s.systemPromptPrefix
@@ -1090,11 +1101,13 @@
           <label for="combo-strat" class="block font-semibold text-text-main">Combo Routing Mode</label>
           <select
             id="combo-strat"
-            bind:value={comboStrategy}
+            bind:value={comboStrategyValue}
+            onchange={onComboStrategyChange}
             class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-xs text-text-main focus:outline-none focus:border-brand-500"
           >
-            <option value="first-model">First Model (Always try primary model first)</option>
-            <option value="round-robin">Round Robin (Rotate starting model)</option>
+            {#each globalStrategyOptions() as opt (opt.value)}
+              <option value={opt.value}>{opt.label}</option>
+            {/each}
           </select>
         </div>
 

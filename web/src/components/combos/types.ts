@@ -48,6 +48,17 @@ export function resolveComboStrategy(value: string | undefined | null): string {
 }
 
 /**
+ * The options the global "Combo Routing Mode" select renders: every strategy
+ * the router implements, never the dashboard-only `inherit` value.
+ */
+export function globalStrategyOptions(): { value: string; label: string }[] {
+  return COMBO_STRATEGIES.filter((s) => s.value !== INHERIT_STRATEGY).map((s) => ({
+    value: s.value,
+    label: s.label
+  }))
+}
+
+/**
  * The options a strategy <select> renders, with the inherit entry naming the
  * global strategy it would fall back to. Without the name, "Inherit" reads as
  * a sixth routing mode instead of "whatever Combo Routing Mode says".

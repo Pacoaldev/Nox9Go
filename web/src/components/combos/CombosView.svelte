@@ -158,6 +158,21 @@
     }
   }
 
+  async function handleSetGlobalStrategy(strategy: string) {
+    const previous = globalComboStrategy
+    // Optimistic paint, rolled back on a failed PATCH: the router reads the
+    // global mode from the settings row, so a toggle that stayed after the
+    // write failed would show a mode nothing routes with.
+    globalComboStrategy = strategy
+    try {
+      await api.patchSettings({ comboStrategy: strategy })
+      onRefresh()
+    } catch (e) {
+      globalComboStrategy = previous
+      console.error('Failed to update global combo strategy:', e)
+    }
+  }
+
   async function handleSetJudge(comboName: string, judgeModel: string) {
     const updated = updateJudgeModel(comboStrategies, comboName, judgeModel)
     comboStrategies = updated
@@ -377,7 +392,11 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-6 px-1 sm:px-0">
-  <CombosHeader onCreateClick={openCreateModal} />
+  <CombosHeader
+    onCreateClick={openCreateModal}
+    globalStrategy={globalComboStrategy}
+    onSetGlobalStrategy={handleSetGlobalStrategy}
+  />
   <div class="flex flex-wrap items-center justify-end gap-2">
     <Button onclick={handleReconcile} variant="ghost" size="sm" loading={isReconciling}>
       Reconcile rules

@@ -1,11 +1,17 @@
 <script lang="ts">
   import Button from '../../lib/ui/Button.svelte'
+  import { globalStrategyOptions, resolveComboStrategy } from './types'
 
   interface Props {
     onCreateClick: () => void
+    globalStrategy?: string | null
+    onSetGlobalStrategy?: (strategy: string) => void
   }
 
-  let { onCreateClick }: Props = $props()
+  let { onCreateClick, globalStrategy = null, onSetGlobalStrategy }: Props = $props()
+
+  let globalStrategyValue = $derived(resolveComboStrategy(globalStrategy))
+  let strategyOptions = $derived(globalStrategyOptions())
 </script>
 
 <div class="flex flex-col gap-4">
@@ -19,6 +25,21 @@
       </li>
       <li>
         <span class="font-medium text-text-main">Round Robin</span> — rotates models across requests to spread load
+      </li>
+      <li>
+        <span class="font-medium text-text-main">Cache Optimized</span> — keeps a prompt prefix on the model that already cached it
+      </li>
+      <li>
+        <span class="font-medium text-text-main">LKGP</span> — orders providers by least recent usage first
+      </li>
+      <li>
+        <span class="font-medium text-text-main">Quota Weighted</span> — prefers the account with the most quota left
+      </li>
+      <li>
+        <span class="font-medium text-text-main">Reset Aware</span> — orders by rate-limit window pressure
+      </li>
+      <li>
+        <span class="font-medium text-text-main">Auto Score</span> — weighs health, quota, cost, latency and cache
       </li>
       <li>
         <span class="font-medium text-text-main">Fusion</span> — queries all models in parallel, then a judge
@@ -39,5 +60,20 @@
     <Button icon="add" size="sm" onclick={onCreateClick} class="whitespace-nowrap">
       Create Combo
     </Button>
+    <div class="flex items-center gap-2">
+      <label for="global-combo-strategy" class="text-xs font-medium text-text-muted whitespace-nowrap">
+        Combo Routing Mode
+      </label>
+      <select
+        id="global-combo-strategy"
+        value={globalStrategyValue}
+        onchange={(e) => onSetGlobalStrategy?.(e.currentTarget.value)}
+        class="w-full min-w-[200px] sm:w-[260px] bg-surface-2 border border-border rounded-lg px-2.5 py-1.5 text-xs text-text-main focus:outline-none focus:border-brand-500 cursor-pointer"
+      >
+        {#each strategyOptions as strategy (strategy.value)}
+          <option value={strategy.value}>{strategy.label}</option>
+        {/each}
+      </select>
+    </div>
   </div>
 </div>

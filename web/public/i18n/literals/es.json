@@ -1573,5 +1573,15 @@
   "LKGP — least-known-good-usage first": "LKGP — primero el de menor uso conocido",
   "Quota Weighted — prefer remaining quota": "Ponderado por cuota — prefiere la cuota restante",
   "Reset Aware — window-pressure order": "Consciente del reinicio — orden por presión de ventana",
-  "Auto Score — 5-factor health/quota/cost/latency/cache": "Puntuación automática — salud/cuota/costo/latencia/caché (5 factores)"
+  "Auto Score — 5-factor health/quota/cost/latency/cache": "Puntuación automática — salud/cuota/costo/latencia/caché (5 factores)",
+  "Cache Optimized": "Optimizado para caché",
+  "LKGP": "LKGP",
+  "Quota Weighted": "Ponderado por cuota",
+  "Reset Aware": "Consciente del reinicio",
+  "Auto Score": "Puntuación automática",
+  "— keeps a prompt prefix on the model that already cached it": "— mantiene un prefijo de prompt en el modelo que ya lo tiene en caché",
+  "— orders providers by least recent usage first": "— ordena proveedores por menor uso reciente primero",
+  "— prefers the account with the most quota left": "— prefiere la cuenta con más cuota restante",
+  "— orders by rate-limit window pressure": "— ordena por presión de la ventana de límite",
+  "— weighs health, quota, cost, latency and cache": "— pondera salud, cuota, costo, latencia y caché"
 }

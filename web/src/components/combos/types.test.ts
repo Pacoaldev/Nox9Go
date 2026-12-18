@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'bun:test'
-import { COMBO_STRATEGIES, parseCapacityAdapterSettings, resolveComboStrategy } from './types'
+import {
+  COMBO_STRATEGIES,
+  globalStrategyOptions,
+  parseCapacityAdapterSettings,
+  resolveComboStrategy
+} from './types'
 
 const OPTION_VALUES = COMBO_STRATEGIES.map((s) => s.value)
 
@@ -51,6 +56,27 @@ describe('resolveComboStrategy', () => {
       expect(strategy.value.length).toBeGreaterThan(0)
       expect(strategy.label.length).toBeGreaterThan(0)
     }
+  })
+})
+
+// The global "Combo Routing Mode" select writes settings.comboStrategy, which
+// the router reads for every inheriting combo, so it has to offer every real
+// routing strategy and never the dashboard-only `inherit` value.
+describe('globalStrategyOptions', () => {
+  it('offers every strategy except inherit', () => {
+    const values = globalStrategyOptions().map((s) => s.value)
+    expect(values).not.toContain('inherit')
+    expect(values).toEqual(COMBO_STRATEGIES.filter((s) => s.value !== 'inherit').map((s) => s.value))
+  })
+  it('includes the five added routing strategies', () => {
+    const values = globalStrategyOptions().map((s) => s.value)
+    for (const value of ['cache-optimized', 'lkgp', 'quota-weighted', 'reset-aware', 'auto-score']) {
+      expect(values).toContain(value)
+    }
+  })
+  it('resolves the stored first-model alias onto an offered option', () => {
+    const values = globalStrategyOptions().map((s) => s.value)
+    expect(values).toContain(resolveComboStrategy('first-model'))
   })
 })
 
