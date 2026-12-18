@@ -7,7 +7,7 @@ Standalone Go gateway (`github.com/Pacoaldev/Nox9Go`): single static binary with
 ## 1. Ground Rules & Agent Protocol
 
 - **Language:** Code, identifiers, comments, commits, engineer docs, `CHANGELOG.md`, `version.json`, and GitHub releases in **English**. `README.md` is **Spanish**. Dashboard UI uses English string literals + runtime i18n (`web/public/i18n/literals/es.json`).
-- **Minimal change:** Smallest diff that solves the issue. No speculative abstractions or unrequested refactors.
+- **Minimal change:** Smallest diff that solves the issue. No speculative abstractions or unrequested refactors. Work lands directly on `main` and ships in one static binary for 1 vCPU / low-RAM targets (§5), so every added line costs RSS and review time.
 - **Reuse first:** Shared state (token cache, models, quotas) goes through existing helpers.
 - **Ask once, then stop:** Ask only when a real product decision is needed, then wait.
 - **Git & commits:** Never commit unless asked. `C&P` = autonomous commit & push (`git status`/`diff`, stage intended files only, Conventional Commit, no AI attribution, no `--no-verify`). All work lands directly on `main` (no PR/dev branches).
@@ -54,14 +54,14 @@ Standalone Go gateway (`github.com/Pacoaldev/Nox9Go`): single static binary with
 
 ---
 
-## 4. Provider Isolation (STRICTLY MANDATORY)
+## 4. Provider Isolation
 
-Every provider (`antigravity`, `opencode`, `claude`, `codex`, `cline`, `freebuff`, `xai`, `gemini-cli`, `qoder`, etc.) is isolated.
+Every provider (`antigravity`, `opencode`, `claude`, `codex`, `cline`, `freebuff`, `xai`, `gemini-cli`, `qoder`, etc.) is isolated. Cross-provider fallback silently mis-attributes quota and billing and makes model provenance unpredictable to the user; catalog registration, DB aliases, node prefixes, and `provider/model` syntax keep routing decisions inspectable in one place.
 
-1. **No cross-provider hijacking or aliasing:** Never route, alias, or inject models from one provider into another (e.g. `antigravity`/`ag` must never fall back to `opencode`/`oc`). `cline` <-> `clinepass` sharing is strictly limited to `ResolveProviderProxyPoolID`.
-2. **No hardcoded model string routing:** Never switch providers via `strings.Contains(model, ...)` or `isOpenCodeModel(...)`. Routing relies solely on catalog registration, DB aliases, node prefixes, or `provider/model` syntax.
-3. **Encapsulation:** Shared HTTP/SSE/session mechanics belong in agnostic packages (`proxy`, `handlerutil`, `translator`). Provider-specific quirks stay inside dedicated files (`internal/proxy/executor/<provider>.go`, `internal/translator/<provider>.go`) and must never leak into generic middleware.
-4. **UI parity:** `ProviderDetailView.svelte` must rely strictly on catalog `modelsFetcher` flags—never `else if (providerId === '...')` model injections.
+1. **No cross-provider hijacking or aliasing:** Do not route, alias, or inject models from one provider into another (e.g. `antigravity`/`ag` never falls back to `opencode`/`oc`). `cline` <-> `clinepass` sharing is limited to `ResolveProviderProxyPoolID`.
+2. **No hardcoded model string routing:** Do not switch providers via `strings.Contains(model, ...)` or `isOpenCodeModel(...)`. Routing relies on catalog registration, DB aliases, node prefixes, or `provider/model` syntax.
+3. **Encapsulation:** Shared HTTP/SSE/session mechanics belong in agnostic packages (`proxy`, `handlerutil`, `translator`). Provider-specific quirks stay inside dedicated files (`internal/proxy/executor/<provider>.go`, `internal/translator/<provider>.go`) so they do not leak into generic middleware.
+4. **UI parity:** `ProviderDetailView.svelte` relies on catalog `modelsFetcher` flags, with no `else if (providerId === '...')` model injections.
 
 ---
 
@@ -79,7 +79,7 @@ Target deployment is **1 vCPU / low-RAM hardware** (routers, Raspberry Pi, small
 
 ## 6. Testing Standards (`testing.T`)
 
-- **Stdlib only:** Use standard `testing` + `net/http/httptest` (`NewServer`, `NewRecorder`). No Ginkgo/Gomega or `testify/suite`.
+- **Stdlib only:** Use standard `testing` + `net/http/httptest` (`NewServer`, `NewRecorder`), no Ginkgo/Gomega or `testify/suite`. `go.mod` carries no test-framework dependency, so the suite stays offline and runs on every `CROSS_TARGETS` build under the §5 dependency gates.
 - **Table-driven & TDD:** Use table-driven subtests (`t.Run`), write failing RED tests before fixing bugs, and keep unit tests 100% offline using in-memory SQLite (`:memory:`) and `httptest`.
 - **Integration suite (`internal/integration/`, tag `integration`):** Boots real `app.ProvideRouter` + temp SQLite + `httptest` upstreams. Always use `newEnv(t)` / `newProviderEnv(t)` and pass `t` to every helper (never store `*testing.T` on `Env`). Verify `AddConnection` persisted `data.baseUrl` so tests never hit live endpoints. Boot `app.DatabaseModule` only once inside `internal/integration/bootfx/`.
 
@@ -87,9 +87,9 @@ Target deployment is **1 vCPU / low-RAM hardware** (routers, Raspberry Pi, small
 
 ## 7. Frontend Standards (`web/` — Svelte 5 + Vite 8 + TS + Tailwind)
 
-- **Svelte 5 Runes only:** Use `$props()`, `$bindable()`, `$state()`, `$derived()`, `$effect()`, `{@render children?.()}`, and `onclick={...}`. Legacy `export let`, `$:`, `<slot />`, and `on:click` are **forbidden**.
+- **Svelte 5 Runes only:** Use `$props()`, `$bindable()`, `$state()`, `$derived()`, `$effect()`, `{@render children?.()}`, and `onclick={...}`. Legacy `export let`, `$:`, `<slot />`, and `on:click` are not used: `web/src` is already runes-only on Svelte 5, and legacy syntax puts components back in legacy mode.
 - **Styling & API:** Use design tokens from `web/src/index.css` (`bg-brand-500`, `bg-surface`, `text-text-main`, etc.). All backend calls go through `web/src/api/client.ts`; routing goes through `web/src/lib/router.ts`.
-- **Type-check ratchet (`make vet-svelte`):** Unresolved identifiers fail the build. Total type errors are capped in `web/scripts/svelte-check-baseline.json` (currently 71) and may only decrease (`bun run ratchet:svelte -- --update`). Always pass `--tsconfig tsconfig.app.json`.
+- **Type-check ratchet (`make vet-svelte`):** Unresolved identifiers fail the build. Total type errors are capped in `web/scripts/svelte-check-baseline.json` (that file is the single source of truth for the cap) and may only decrease (`bun run ratchet:svelte -- --update`). Always pass `--tsconfig tsconfig.app.json`.
 - **First-paint & weight budgets:**
   - **Zero third-party origins:** No external CDNs, fonts, or scripts. Text fonts use `font-display: swap`; Material Symbols icon font uses `font-display: block` and is vendored/instanced with all glyphs (`web/src/assets/material-symbols-outlined.woff2`, ~348 KB).
   - **Build-time compression:** `bun run build` pre-generates `.br` and `.gz` files served via `http.ServeContent` with `Vary: Accept-Encoding` and `Content-Length` (Brotli preferred on tie; skip if larger than raw).
@@ -100,18 +100,11 @@ Target deployment is **1 vCPU / low-RAM hardware** (routers, Raspberry Pi, small
 
 ## 8. Release Checklist & Upstream Reference
 
-### Cutting a Public Release (Mandatory Order)
-1. Bump `VERSION` and add `## [X.Y.Z] - YYYY-MM-DD` to `CHANGELOG.md` using symptom-first structured bullets (`**Symptom**`, `**Root cause**`, `**Change**`, optional `**Upstream**`). Never use `.changes/` fragments.
-2. Run gates: `govulncheck` (`0` vulns), `go test ./...`, `go vet ./...`, `make vet-svelte`, `cd web && bun run build`, and `make cross` (`CGO_ENABLED=0`).
-3. Build Windows tray with `-H=windowsgui` and `-X nox9go/proxy/internal/updater.CurrentVersion=$(cat VERSION)`. Verify binary `--version`.
-4. Generate manifest & checksums:
-   `bun scripts/gen-version-manifest.mjs --version $(cat VERSION) --repo Pacoaldev/Nox9Go --notes "<English notes>" nox9go-windows-amd64.exe nox9go-linux-amd64 nox9go-linux-arm64 nox9go-darwin-amd64 nox9go-darwin-arm64`
-   Append `nox9go-tray.exe` sha256 to `SHA256SUMS.txt` and verify with `bun scripts/gen-version-manifest.mjs --check`.
-5. Commit (`VERSION`, `CHANGELOG.md`, `version.json`, `go.mod`/`go.sum`), tag `v$(cat VERSION)`, push commit + tag to `main`.
-6. Create GitHub release (`gh release create "v$(cat VERSION)" <assets> SHA256SUMS.txt ...`) with English title/notes and verify `raw.githubusercontent.com/Pacoaldev/Nox9Go/main/version.json`.
+### Cutting a Public Release
+
+Releases follow the `nox-release` skill (`~/.agents/skills/nox-release/SKILL.md`).
 
 ### Upstream & OmniRoute Porting
 - **Primary spec (`decolua/9router`):** Fetch raw files via `https://raw.githubusercontent.com/decolua/9router/main/<path>` and inspect `tests/` before porting. Match `/v1/*`, `/api/*`, combo/quota logic, and SQLite schema 100%, but implement idiomatically in Go / Svelte 5.
 - **Secondary spec (`diegosouzapw/OmniRoute`):** Fetch cited files via `https://raw.githubusercontent.com/diegosouzapw/OmniRoute/main/<path>`. Port API/UI contracts and typed error codes (`409 no_credit`, etc.), never TS code verbatim; `9router` parity and §4 provider isolation always take precedence.
-- **Architecture map:** `internal/translator/` (protocol conversion), `internal/proxy/executor/` (upstream callers), `internal/providers/` (catalog/models/aliases), `internal/handlers/chat/` (routing/combos), `internal/tokensaver/` (RTK/prompts), `internal/handlers/dashboard/` (REST/SSE), `internal/db/` (`modernc.org/sqlite`), `internal/channels/telegram/` (bot), `internal/tunnel/` (Cloudflare), `web/src/` (Svelte 5).
 - **Upstream model gating:** Static catalog entries do not guarantee account access (e.g., GitHub Copilot gates via live `GET /models`; ClinePass rotates `free[]` in `recommended-models`; Baidu Qianfan returns `403` on `/v2/models` and validates keys on `POST /v2/chat/completions`; Devin CLI runs local `devin acp` via stdio and checks `devin models`).
