@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 )
 
@@ -224,6 +225,38 @@ func (r *Repo) GetUsageGroupByProviderSince(since string) ([]UsageGroupRow, erro
 	return scanUsageGroupRows(rows, "provider")
 }
 
+// ProviderUsageCounts counts usageHistory rows per provider since the cutoff.
+// A provider absent from the returned map has zero rows in the window.
+func (r *Repo) ProviderUsageCounts(ctx context.Context, since string) (map[string]int, error) {
+	counts := map[string]int{}
+	if r == nil || r.db == nil {
+		return counts, nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT COALESCE(provider, ''), COUNT(*)
+		   FROM usageHistory WHERE timestamp >= ?
+		  GROUP BY COALESCE(provider, '')`, since)
+	if err != nil {
+		return nil, fmt.Errorf("query provider usage counts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var provider string
+		var count int
+		if err := rows.Scan(&provider, &count); err != nil {
+			return nil, fmt.Errorf("scan provider usage counts: %w", err)
+		}
+		counts[provider] = count
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate provider usage counts: %w", err)
+	}
+	return counts, nil
+}
+
 // GetUsageGroupByModelSince aggregates usageHistory per provider+model since
 // the cutoff.
 func (r *Repo) GetUsageGroupByModelSince(since string) ([]UsageGroupRow, error) {
@@ -354,6 +387,71 @@ func (r *Repo) GetRequestDetailPerf() ([]RequestDetailPerfRow, error) {
 		return nil, fmt.Errorf("iterate request detail perf: %w", err)
 	}
 	return res, nil
+}
+
+// ModelLatencyAgg is one provider/model's mean latency over the
+// requestDetails ring, with the number of observations that formed it.
+type ModelLatencyAgg struct {
+	Provider string
+	Model    string
+	TTFTMs   int64
+	TotalMs  int64
+	Samples  int64
+}
+
+// GetModelLatency folds the requestDetails ring into one mean-latency row per
+// provider/model pair. A row with no positive total latency is not an
+// observation and stays out of the mean. It reuses GetRequestDetailPerf so the
+// two reads cannot disagree about what a stored row carries.
+func (r *Repo) GetModelLatency() ([]ModelLatencyAgg, error) {
+	if r == nil || r.db == nil {
+		return nil, nil
+	}
+	rows, err := r.GetRequestDetailPerf()
+	if err != nil {
+		return nil, err
+	}
+	type key struct{ provider, model string }
+	type acc struct {
+		total, count    int64
+		ttft, ttftCount int64
+	}
+	byKey := make(map[key]*acc, len(rows))
+	for _, row := range rows {
+		if row.TotalMs <= 0 {
+			continue
+		}
+		k := key{provider: row.Provider, model: row.Model}
+		a := byKey[k]
+		if a == nil {
+			a = &acc{}
+			byKey[k] = a
+		}
+		a.total += row.TotalMs
+		a.count++
+		if row.TTFTMs > 0 {
+			a.ttft += row.TTFTMs
+			a.ttftCount++
+		}
+	}
+	out := make([]ModelLatencyAgg, 0, len(byKey))
+	for k, a := range byKey {
+		agg := ModelLatencyAgg{Provider: k.provider, Model: k.model, Samples: a.count}
+		if a.count > 0 {
+			agg.TotalMs = a.total / a.count
+		}
+		if a.ttftCount > 0 {
+			agg.TTFTMs = a.ttft / a.ttftCount
+		}
+		out = append(out, agg)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Provider != out[j].Provider {
+			return out[i].Provider < out[j].Provider
+		}
+		return out[i].Model < out[j].Model
+	})
+	return out, nil
 }
 
 // UsageChartRow is one usageHistory row as the chart needs it: the bucket

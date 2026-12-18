@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 	"sort"
@@ -18,6 +19,7 @@ import (
 	"nox9go/proxy/internal/log"
 	"nox9go/proxy/internal/providers"
 	internalproxy "nox9go/proxy/internal/proxy"
+	"nox9go/proxy/internal/routing"
 	"nox9go/proxy/internal/translator"
 )
 
@@ -412,8 +414,13 @@ func (h *ChatHandler) ApplyComboStrategy(strategy string, models []string, combo
 
 // applyComboStrategy is ApplyComboStrategy with turn awareness: the rotation
 // index advances only on a new turn (newTurn=true), so a mid-turn tool-use
-// sequence stays on the same provider/model.
+// sequence stays on the same provider/model. It has no request context or
+// cache key, so request-scoped strategies see an empty key.
 func (h *ChatHandler) applyComboStrategy(strategy string, models []string, comboName string, stickyLimit int, newTurn bool) []string {
+	return h.applyComboStrategyForRequest(strategy, models, comboName, stickyLimit, newTurn, context.Background(), "")
+}
+
+func (h *ChatHandler) applyComboStrategyForRequest(strategy string, models []string, comboName string, stickyLimit int, newTurn bool, ctx context.Context, cacheKey string) []string {
 	if len(models) <= 1 {
 		return models
 	}
@@ -466,6 +473,16 @@ func (h *ChatHandler) applyComboStrategy(strategy string, models []string, combo
 		}
 
 		return rotated
+	case "cache-optimized", "cache_optimized":
+		return routing.CacheOptimized(models, cacheKey)
+	case "lkgp":
+		return h.orderComboByProviderUsage(ctx, models)
+	case "quota-weighted":
+		return routing.QuotaWeightedPick(models, h.quotaStateForEntry, rand.Float64)
+	case "reset-aware":
+		return routing.OrderResetAware(models, h.quotaStateForEntry, time.Now().UTC())
+	case "auto-score":
+		return h.orderComboByAutoScore(models, cacheKey)
 	case "capacity":
 		fallthrough
 	default:
@@ -520,7 +537,7 @@ func (h *ChatHandler) handleComboFallback(ctx context.Context, w http.ResponseWr
 
 	// 1. Apply combo rotation strategy first
 	isNewTurn := detectNewTurn(body)
-	models := h.applyComboStrategy(strategy, comboModels, comboName, stickyLimit, isNewTurn)
+	models := h.applyComboStrategyForRequest(strategy, comboModels, comboName, stickyLimit, isNewTurn, ctx, routing.PromptCacheKey(body))
 
 	// 2. Auto-capability-switch: float models that satisfy the request's required capabilities to the front.
 	// This ensures that if the rotated model lacks required capabilities (e.g., vision), a capable model overrides it.
@@ -920,7 +937,7 @@ func (h *ChatHandler) handleMessagesComboFallback(ctx context.Context, w http.Re
 	// combo models must not re-select them (same account = same 429 quota).
 	var excludeIDs []string
 	isNewTurn := detectNewTurn(bodyJSON)
-	models := h.applyComboStrategy(strategy, comboModels, comboName, stickyLimit, isNewTurn)
+	models := h.applyComboStrategyForRequest(strategy, comboModels, comboName, stickyLimit, isNewTurn, ctx, routing.PromptCacheKey(bodyJSON))
 	if required := DetectRequiredCapabilities(bodyJSON); len(required) > 0 {
 		reordered := ReorderByCapabilities(models, required)
 		models = reordered
@@ -1365,7 +1382,7 @@ var fusionDefaults = FusionTuning{
 // Matches JS handleFusionChat in combo.js.
 func (h *ChatHandler) handleFusion(ctx context.Context, w http.ResponseWriter, body []byte, comboModels []string, strategy string, isStream bool, translateResponse bool, comboName string, stickyLimit int, customJudgeModel string) {
 	cw := newCommittedResponseWriter(w)
-	panel := h.ApplyComboStrategy(strategy, comboModels, comboName, stickyLimit)
+	panel := h.applyComboStrategyForRequest(strategy, comboModels, comboName, stickyLimit, true, ctx, routing.PromptCacheKey(body))
 	if len(panel) == 0 {
 		handlerutil.WriteJSONError(cw, http.StatusBadRequest, "fusion combo has no models")
 		return

@@ -17,7 +17,12 @@ export const COMBO_STRATEGIES = [
   { value: 'round-robin', label: 'Round Robin — rotate' },
   { value: 'sticky', label: 'Sticky — stay until the limit' },
   { value: 'capacity', label: 'Capacity — prefer free tiers' },
-  { value: 'fusion', label: 'Fusion — panel + judge' }
+  { value: 'fusion', label: 'Fusion — panel + judge' },
+  { value: 'cache-optimized', label: 'Cache Optimized — prompt-cache locality' },
+  { value: 'lkgp', label: 'LKGP — least-known-good-usage first' },
+  { value: 'quota-weighted', label: 'Quota Weighted — prefer remaining quota' },
+  { value: 'reset-aware', label: 'Reset Aware — window-pressure order' },
+  { value: 'auto-score', label: 'Auto Score — 5-factor health/quota/cost/latency/cache' }
 ] as const
 
 /**
