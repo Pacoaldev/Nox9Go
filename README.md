@@ -139,7 +139,8 @@ En lugar de apuntar cada herramienta a un proveedor distinto, todas apuntan a NO
 
 | Función | Descripción |
 |---|---|
-| **RTK** | Comprime salidas de herramientas como `git diff`, `grep`, `ls` o `tree` antes de enviarlas al modelo. Activado por defecto. |
+| **RTK** | Comprime salidas de herramientas como `git diff`, `grep`, `ls` o `tree`, y también blobs base64, diffs con lockfiles, logs de servidor de desarrollo, `npm ls`, informes de cobertura, `kubectl logs` y hexdumps, antes de enviarlas al modelo. Activado por defecto. |
+| **Prompt personalizado** | Añade un system prompt propio con prefijo, sufijo y pares de ejemplo usuario/asistente (few-shot) a la petición. |
 | **Headroom** | Detiene la generación cuando la respuesta supera el umbral de tokens configurado. |
 | **Caveman** | Reduce la verbosidad de las respuestas conservando el contenido técnico. |
 | **Ponytail** | Favorece código mínimo, directo y orientado a YAGNI. |
@@ -156,8 +157,14 @@ Los **combos** agrupan varios modelos o proveedores bajo un mismo nombre.
 |---|---|
 | `fallback` | Prueba los modelos en orden hasta que uno responde |
 | `round-robin` | Reparte las peticiones entre los modelos del combo |
+| `sticky` | Mantiene el turno en el modelo que ya lo atiende y rota cada N peticiones |
 | `capacity` | Elige la entrada con más capacidad disponible |
 | `fusion` | Combina respuestas de varias entradas |
+| `cache-optimized` | Prioriza el modelo que ya cacheó el mismo prefijo de prompt |
+| `lkgp` | Elige el proveedor con menos uso en la última hora |
+| `quota-weighted` | Sortea las entradas ponderando la cuota restante |
+| `reset-aware` | Ordena las entradas por presión de ventana antes del reinicio de cuota |
+| `auto-score` | Puntúa cada entrada por salud, cuota, coste, latencia y caché |
 
 La **rotación de cuentas** del mismo proveedor es independiente de la estrategia del combo y acepta `none`, `round-robin`, `random` y `sticky` (esta última mantiene temporalmente a un cliente en la misma cuenta). También puedes asociar pools de proxy a una conexión concreta o a varias a la vez.
 
