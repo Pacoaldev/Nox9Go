@@ -1,5 +1,5 @@
 # Changelog
-## [1.2.3] - Unreleased
+## [1.2.3] - 2026-12-19
 ### Fixes
 - **Two doors still served the retired Antigravity provider: the per-connection quota read and the admin health reset.** (`internal/handlers/dashboard/usage.go`, `internal/handlers/router.go`, `internal/handlers/mcp/image_tool.go`)
   - **Symptom** — `GET /api/usage/{connectionId}` on a stored Antigravity row answered `200` after dialing `https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels` with the row's access token, `POST /admin/health/reset?provider=antigravity` answered `{"status":"ok"}`, and the MCP `generate_image` tool still listed `antigravity` among its dedicated executors in the description every MCP client reads.
@@ -27,7 +27,7 @@
   - **Symptom** — tool output in several shapes reached the model uncompressed: a base64 data blob, a `git diff` dominated by lockfile churn, a dev-server request log, `npm ls` output, a test-coverage report, `kubectl logs` and a hexdump. The custom system prompt carried only a prefix and a suffix, with no way to inject example user/assistant pairs, and four parity defects remained against upstream: a Claude identity block no longer kept first on OAuth nodes, numbered-line padding confused with git-status porcelain, missing upstream-safe normalization and exempt Read results, and the lossy filters trimming content they should have kept.
   - **Root cause** — the token saver was last synced on 2026-12-01, before the upstream filter commits of 2026-12-17 and the `customPrompt.js` and `open-sse/rtk/` fixes of 2026-12-04 to 2026-12-14.
   - **Change** — the seven filters are ported into Go handlers (`base64-blob` and `git-diff-lockfile` are pure Go, the other five ship their upstream JSON filter plus handler) with tests alongside. `customPrompt` few-shot injection lands as `SystemPromptPair` in the settings blob, `systemPromptPairs` passed through `TokenSaverConfig` and dispatched by format like the existing caveman, ponytail and ADHD injection; there is no dashboard CRUD UI. The parity fixes cover the identity block ordering, the padded-numbered-lines versus porcelain split, the upstream-safe normalization that exempts Read results, and the lossy `buildOutput`, `dedupLog`, `gitStatus`, `ls` and `tree` filters.
-  - **Upstream** — `luqman-v1/9router-go` `internal/tokensaver/{base64_blob,git_diff_lockfile,devserver_requests,npm_ls,test_coverage,hexdump}.go`; `decolua/9router` `open-sse/rtk/customPrompt.js`, `systemInject.js`, `autodetect.js`, `constants.js`, `index.js` and `filters/{buildOutput,dedupLog,gitStatus,ls,tree}.js`.
+  - **Upstream** — `decolua/9router` `open-sse/rtk/customPrompt.js`, `systemInject.js`, `autodetect.js`, `constants.js`, `index.js` and `filters/{buildOutput,dedupLog,gitStatus,ls,tree}.js`, plus the upstream Go token-saver filter handlers.
   - **Verified** — `go test ./...` 65 packages `ok` with `ok nox9go/proxy/internal/tokensaver` green; `go vet ./...` clean; `go build ./...` clean.
 
 

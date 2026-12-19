@@ -1,19 +1,19 @@
 {
-  "latestVersion": "1.2.2",
-  "downloadUrl": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.2/nox9go-windows-amd64.exe",
+  "latestVersion": "1.2.3",
+  "downloadUrl": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.3/nox9go-windows-amd64.exe",
   "downloadUrls": {
-    "windows_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.2/nox9go-windows-amd64.exe",
-    "linux_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.2/nox9go-linux-amd64",
-    "linux_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.2/nox9go-linux-arm64",
-    "darwin_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.2/nox9go-darwin-amd64",
-    "darwin_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.2/nox9go-darwin-arm64"
+    "windows_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.3/nox9go-windows-amd64.exe",
+    "linux_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.3/nox9go-linux-amd64",
+    "linux_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.3/nox9go-linux-arm64",
+    "darwin_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.3/nox9go-darwin-amd64",
+    "darwin_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.3/nox9go-darwin-arm64"
   },
   "sha256": {
-    "windows_amd64": "531ce62ada80e4e7ad4f9e8b3662873710021e1947f18eeb0ec89877473d1150",
-    "linux_amd64": "f5b6a49415bfc523a41423f3367c8c7254a4653f62905f09e936c08b82d6b452",
-    "linux_arm64": "9a69f1ff5c5fff591636ac7cbe8cd9b55297cefc34f7120fec1ebe11167a8a5c",
-    "darwin_amd64": "6f86074e6ca7096bcc1a0575ba41f63c2d79f78b05e55a924368b202295bcb76",
-    "darwin_arm64": "8b43f9c3ae371aee480bfdf0ef6b7eb41a8edbcb027e720485640f47b2876dd3"
+    "windows_amd64": "960f4c75b8aeb18af70ee76d96612447e706aba596f5627d2796951ce09f3d0c",
+    "linux_amd64": "20430c5b26066e0fbbbd0767b08f4abdd9d8c380057444152ec04d29e20ca7e2",
+    "linux_arm64": "ba555a1f08c92ff09f62100c1d6cbcd77e32ea065f8c49b8f7000a644e969b00",
+    "darwin_amd64": "3b3117b25f4fbfc64042ed29dc1039699698c141f0fa57ff84e41173f3f190fe",
+    "darwin_arm64": "5e3c207a262932ee4971e39a92571218487b9c26e0ed1c10d09bce59ef89954b"
   },
-  "releaseNotes": "Antigravity is retired; Codex and NanoBanana images use their native endpoints, OpenCode Free imports its catalogue, and the Claude unified rate-limit 429 holds the turn."
+  "releaseNotes": "Five new combo routing strategies (cache-optimized, lkgp, quota-weighted, reset-aware, auto-score), seven new RTK content filters with customPrompt few-shot presets, the last retired Antigravity doors closed, and a clearer semantic cache empty state."
 }

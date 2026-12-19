@@ -111,6 +111,7 @@ stitch-screenshots/
 /scripts/ensure-herdr-agent.ps1
 /scripts/start-herdr-workspace.ps1
 /scripts/start-phonebox.ps1
+/scripts/arranque_personal.ps1
 *.code-workspace
 # Per-machine tooling: a prompt-filter list that belongs to whoever installed it.
 /.rtk/
