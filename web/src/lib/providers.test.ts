@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import {
   getProvidersByKind,
+  inOverviewSection,
   isChatProvider,
   MEDIA_PROVIDER_KINDS,
   PROVIDER_CATALOG,
@@ -294,15 +295,18 @@ describe('providers & media separation', () => {
     expect(nan.uiSection).toBe('oauth')
     expect(nan.authType).toBe('apikey')
 
-    const inOauthSection = PROVIDER_CATALOG.filter(
-      (p) => isChatProvider(p) && !p.hidden && (p.category === 'oauth' || p.uiSection === 'oauth')
-    )
+    const inOauthSection = PROVIDER_CATALOG.filter((p) => inOverviewSection(p, 'oauth'))
     expect(inOauthSection.some((p) => p.id === 'nan')).toBe(true)
 
-    const inFreeTierSection = PROVIDER_CATALOG.filter(
-      (p) => isChatProvider(p) && !p.hidden && p.uiSection !== 'oauth' && (p.category === 'free' || p.category === 'freeTier')
-    )
+    const inFreeTierSection = PROVIDER_CATALOG.filter((p) => inOverviewSection(p, 'freeTier'))
     expect(inFreeTierSection.some((p) => p.id === 'nan')).toBe(false)
+
+    // `uiSection: 'oauth'` moves only the card, so the API Key section must
+    // exclude it too: otherwise the provider is drawn in both sections at once
+    // (the OAuth card by uiSection, the API Key card by category).
+    const inApikeySection = PROVIDER_CATALOG.filter((p) => inOverviewSection(p, 'apikey'))
+    expect(inApikeySection.some((p) => p.id === 'nan')).toBe(false)
+    expect(PROVIDER_CATALOG.filter((p) => inOauthSection.includes(p) && inApikeySection.includes(p))).toEqual([])
   })
 
   it('ships artwork for every provider the dashboard can render', () => {

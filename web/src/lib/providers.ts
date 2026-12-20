@@ -2910,6 +2910,20 @@ export const PROVIDER_CATALOG_MAP = new Map(PROVIDER_CATALOG.map((p) => [p.id, p
 export function isChatProvider(p: ProviderCatalogItem): boolean {
   return (p.serviceKinds ?? ['llm']).includes('llm')
 }
+export type OverviewSection = 'oauth' | 'freeTier' | 'apikey'
+/**
+ * Whether the provider's card belongs in a Providers overview section.
+ * `uiSection: 'oauth'` moves the card into the OAuth section and out of every
+ * other one; `category` alone would file it in two sections at once, because it
+ * still drives the auth flow (see ProvidersOverviewGrid.svelte).
+ */
+export function inOverviewSection(p: ProviderCatalogItem, section: OverviewSection): boolean {
+  if (!isChatProvider(p) || p.hidden) return false
+  if (p.uiSection === 'oauth') return section === 'oauth'
+  if (section === 'oauth') return p.category === 'oauth'
+  if (section === 'freeTier') return p.category === 'free' || p.category === 'freeTier'
+  return p.category === 'apikey' || p.category === 'webCookie'
+}
 
 export function getProvidersByKind(kind: string): ProviderCatalogItem[] {
   const seen = new Set<string>()
