@@ -9,6 +9,10 @@ type ModelPricing struct {
 	CachedPer1M        float64
 	ReasoningPer1M     float64
 	CacheCreationPer1M float64
+	// ReasoningIncludedInOutput marks a provider whose completion count already
+	// contains the reasoning tokens, so charging ReasoningTokens on top would
+	// bill them twice. False keeps the usual zero-rate fallback to output.
+	ReasoningIncludedInOutput bool
 }
 
 // TokenCounts is what the cost formula reads. PromptTokens is cache-INCLUSIVE:
@@ -130,7 +134,8 @@ func matchPricingPattern(pattern, model string) bool {
 // is cache-inclusive, so cached and cache-creation are taken out of it before the
 // input rate applies and then charged separately; a rate left at zero in the
 // table falls back the way upstream does (cached → input, reasoning → output,
-// cache_creation → input).
+// cache_creation → input), except when ReasoningIncludedInOutput marks the
+// completion count as already containing reasoning tokens.
 func CalculateCost(tokens TokenCounts, p ModelPricing) float64 {
 	nonCachedInput := tokens.PromptTokens - tokens.CachedTokens - tokens.CacheCreationTokens
 	if nonCachedInput < 0 {
@@ -146,7 +151,7 @@ func CalculateCost(tokens TokenCounts, p ModelPricing) float64 {
 		cost += float64(tokens.CachedTokens) / 1_000_000 * rate
 	}
 	cost += float64(tokens.CompletionTokens) / 1_000_000 * p.OutputPer1M
-	if tokens.ReasoningTokens > 0 {
+	if tokens.ReasoningTokens > 0 && !p.ReasoningIncludedInOutput {
 		rate := p.ReasoningPer1M
 		if rate == 0 {
 			rate = p.OutputPer1M

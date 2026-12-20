@@ -1,4 +1,12 @@
 # Changelog
+## [1.2.4] - Unreleased
+### Fixes
+- **Usage costs for OpenCode-Go and NaN.Builders now match what those gateways bill.** (`internal/pricing/tables.go`, `internal/pricing/cost.go`, `internal/pricing/opencode_go_pricing_test.go`)
+  - **Symptom** — OpenCode-Go `deepseek-v4.1-flash` was priced from the canonical DeepSeek row with a double reasoning charge (a stored row with prompt 113112, cached 112128, completion 468, reasoning 133 recorded 0.0006199984 instead of 0.0007648), and `glm-5.3-flash` fell through to the `glm-5*` pattern row, over-pricing input, cache and output. NaN.Builders `deepseek-v4-flash` used the canonical DeepSeek row instead of its own rates, and `glm5.3-flash` matched nothing and recorded 0.
+  - **Root cause** — `tables.go` carried upstream's provider-agnostic rows and `glm-5*` glob with no gateway overrides for these ids, and `CalculateCost` always charged `ReasoningTokens` on top of `OutputPer1M`; both gateways report reasoning inside `completion_tokens` with no separate reasoning rate.
+  - **Change** — added gateway-scoped `providerPricing` overrides: `opencode-go` (`deepseek-v4.1-flash` $0.15 input / $0.60 output / $0.003 cached; `glm-5.3-flash` $0.15 / $0.50 / $0.03, fitted with zero residual over its billed requests) and `nan`/`nanbuilders` (`deepseek-v4-flash` $0.29484 / $1.17936 / $0.0058968 from models.dev's NaN provider, cross-checked with nan.builders credits; `glm5.3-flash` $0.14742 / $0.4914 / $0.029484) sharing one rates map. `ModelPricing.ReasoningIncludedInOutput` suppresses the second reasoning charge for these rows while the zero-rate fallback stays for every other provider; canonical and pattern rows are untouched. This intentionally diverges from upstream's canonical/pattern rates for these gateway-specific ids because those rates do not match what the gateways bill.
+  - **Verified** — new `internal/pricing/opencode_go_pricing_test.go` failed RED first on the OpenCode-Go mix and row cases and the NaN mix, row and alias cases, then green: `go test ./internal/pricing/ -count=1` (`ok nox9go/proxy/internal/pricing`), `go test ./... -count=1` (all packages `ok`), `go vet ./internal/pricing/` clean.
+
 ## [1.2.3] - 2026-12-19
 ### Fixes
 - **Two doors still served the retired Antigravity provider: the per-connection quota read and the admin health reset.** (`internal/handlers/dashboard/usage.go`, `internal/handlers/router.go`, `internal/handlers/mcp/image_tool.go`)

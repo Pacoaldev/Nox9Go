@@ -143,11 +143,37 @@ var (
 		"vision-model":              {InputPer1M: 1.5, OutputPer1M: 6, CachedPer1M: 0.75, ReasoningPer1M: 9, CacheCreationPer1M: 1.5},
 	}
 
+	// nanProviderPricing holds NaN.Builders' rates for the two models in use,
+	// from models.dev's NaN provider (imported 2026-12-11) and cross-checked
+	// against nan.builders/credits: DeepSeek V4.1 Flash is 10.5 credits/M new
+	// input and 0.21 credits/M cached (a 0.02 ratio) at ~$0.02808 per credit.
+	// DeepSeek output is 4x input and cache is 2% of input; GLM cache is 20%.
+	// Reasoning stays inside completion and cache writes were never observed.
+	// The catalog id `nan` and legacy `nanbuilders` share this map so their
+	// pricing cannot drift; re-apply it after regenerating from pricing.js.
+	nanProviderPricing = map[string]ModelPricing{
+		"deepseek-v4-flash": {InputPer1M: 0.29484, OutputPer1M: 1.17936, CachedPer1M: 0.0058968, ReasoningIncludedInOutput: true},
+		"glm5.3-flash":      {InputPer1M: 0.14742, OutputPer1M: 0.4914, CachedPer1M: 0.029484, ReasoningIncludedInOutput: true},
+	}
+
 	// providerPricing overrides the canonical table for one gateway.
 	providerPricing = map[string]map[string]ModelPricing{
 		"gh": {
 			"gpt-5.3-codex": {InputPer1M: 1.75, OutputPer1M: 14, CachedPer1M: 0.175, ReasoningPer1M: 14, CacheCreationPer1M: 1.75},
 		},
+		// OpenCode-Go bills these two ids at its own rates, not at the canonical
+		// deepseek row or the glm-5* pattern. A least-squares fit over its billed
+		// request logs reproduces every row's cost with zero residual: $0.15/M
+		// uncached input, $0.03/M (glm) or $0.003/M (deepseek) cache read,
+		// $0.50/M or $0.60/M output, and output already includes reasoning. The
+		// override is gateway-scoped so every other provider keeps the generated
+		// table; re-apply this block after regenerating from pricing.js.
+		"opencode-go": {
+			"deepseek-v4.1-flash": {InputPer1M: 0.15, OutputPer1M: 0.60, CachedPer1M: 0.003, ReasoningIncludedInOutput: true},
+			"glm-5.3-flash":       {InputPer1M: 0.15, OutputPer1M: 0.50, CachedPer1M: 0.03, ReasoningIncludedInOutput: true},
+		},
+		"nan":         nanProviderPricing,
+		"nanbuilders": nanProviderPricing,
 		"tokenrouter": {
 			"MiniMax-M3":                                 {InputPer1M: 0.3, OutputPer1M: 1.2, CachedPer1M: 0.06, ReasoningPer1M: 1.2},
 			"anthropic/claude-fable-5":                   {InputPer1M: 10, OutputPer1M: 50, CachedPer1M: 1, ReasoningPer1M: 50, CacheCreationPer1M: 12.5},
