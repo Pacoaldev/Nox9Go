@@ -57,8 +57,15 @@ if (-not $status.running) {
     $status = Get-GatewayStatus
 }
 
-# Replace any existing tray (old console build must not stay alive).
-Get-Process -Name 'nox9go-tray' -ErrorAction SilentlyContinue | Stop-Process -Force
+# Replace any existing tray (old console build must not stay alive). A tray left
+# running with higher privileges cannot be stopped from here, and because this
+# script stops on errors that abort used to end the launcher before the
+# dashboard opened. Report it and carry on.
+try {
+    Get-Process -Name 'nox9go-tray' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction Stop
+} catch {
+    Write-Host "Warning: an existing nox9go-tray could not be stopped ($($_.Exception.Message)). Close it manually if you see two tray icons."
+}
 Start-Sleep -Milliseconds 400
 Start-Process -FilePath $Tray -WorkingDirectory $Root -WindowStyle Hidden
 
