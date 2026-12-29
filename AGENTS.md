@@ -81,6 +81,7 @@ Target deployment is **1 vCPU / low-RAM hardware** (routers, Raspberry Pi, small
 
 - **Stdlib only:** Use standard `testing` + `net/http/httptest` (`NewServer`, `NewRecorder`), no Ginkgo/Gomega or `testify/suite`. `go.mod` carries no test-framework dependency, so the suite stays offline and runs on every `CROSS_TARGETS` build under the §5 dependency gates.
 - **Table-driven & TDD:** Use table-driven subtests (`t.Run`), write failing RED tests before fixing bugs, and keep unit tests 100% offline using in-memory SQLite (`:memory:`) and `httptest`.
+- **RED for uncommitted work (minimal):** `git stash push -- <narrow paths>` → run the focused `go test` (a build failure naming the missing contract counts as RED) → `git stash pop`. Never copy the repo, never `git worktree`, never tree-wide `git stash` — the parent owns differential/base-copy checks.
 - **Integration suite (`internal/integration/`, tag `integration`):** Boots real `app.ProvideRouter` + temp SQLite + `httptest` upstreams. Always use `newEnv(t)` / `newProviderEnv(t)` and pass `t` to every helper (never store `*testing.T` on `Env`). Verify `AddConnection` persisted `data.baseUrl` so tests never hit live endpoints. Boot `app.DatabaseModule` only once inside `internal/integration/bootfx/`.
 
 ---
