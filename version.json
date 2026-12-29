@@ -1,19 +1,19 @@
 {
-  "latestVersion": "1.2.3",
-  "downloadUrl": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.3/nox9go-windows-amd64.exe",
+  "latestVersion": "1.2.4",
+  "downloadUrl": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.4/nox9go-windows-amd64.exe",
   "downloadUrls": {
-    "windows_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.3/nox9go-windows-amd64.exe",
-    "linux_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.3/nox9go-linux-amd64",
-    "linux_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.3/nox9go-linux-arm64",
-    "darwin_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.3/nox9go-darwin-amd64",
-    "darwin_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.3/nox9go-darwin-arm64"
+    "windows_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.4/nox9go-windows-amd64.exe",
+    "linux_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.4/nox9go-linux-amd64",
+    "linux_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.4/nox9go-linux-arm64",
+    "darwin_amd64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.4/nox9go-darwin-amd64",
+    "darwin_arm64": "https://github.com/Pacoaldev/Nox9Go/releases/download/v1.2.4/nox9go-darwin-arm64"
   },
   "sha256": {
-    "windows_amd64": "960f4c75b8aeb18af70ee76d96612447e706aba596f5627d2796951ce09f3d0c",
-    "linux_amd64": "20430c5b26066e0fbbbd0767b08f4abdd9d8c380057444152ec04d29e20ca7e2",
-    "linux_arm64": "ba555a1f08c92ff09f62100c1d6cbcd77e32ea065f8c49b8f7000a644e969b00",
-    "darwin_amd64": "3b3117b25f4fbfc64042ed29dc1039699698c141f0fa57ff84e41173f3f190fe",
-    "darwin_arm64": "5e3c207a262932ee4971e39a92571218487b9c26e0ed1c10d09bce59ef89954b"
+    "windows_amd64": "46758bc1303619ce8f50d1465ed60a07f11f79aa216b4bb1cd8cb3bf7ac2094a",
+    "linux_amd64": "b95c800ab87c01a0c77b596d4216df71c910ef5eb39a11e823e5740e03e8ac8f",
+    "linux_arm64": "5f87b3b72efbcde3e401f736233c5e95ef8c89c6a815cef0fccfaf8d3d07ffdf",
+    "darwin_amd64": "75c8ddc01e47d24171b21709985edd91bce95038906ff88d2210d98387ef4465",
+    "darwin_arm64": "0d7399483ef1a357b612ba925cc7eaffa57744a95b1205de11e1ecab4759723c"
   },
-  "releaseNotes": "Five new combo routing strategies (cache-optimized, lkgp, quota-weighted, reset-aware, auto-score), seven new RTK content filters with customPrompt few-shot presets, the last retired Antigravity doors closed, and a clearer semantic cache empty state."
+  "releaseNotes": "## Fixes\n**Codex namespace tool declarations now survive a Responses→Chat→provider round trip.** Tools declared inside a `{\"type\":\"namespace\"}` group — from the top-level `tools` array and from `additional_tools` items — flatten into stable, bounded, reversible aliases (`ns_<label>_<24-hex sha256>`, at most 64 characters, never colliding with plain tools), and the reply restores the original `namespace`, `name` and `custom_tool_call` classification, including fragmented streamed tool names. Named `tool_choice` values and replayed history items map to the same alias before the declaration appears; malformed declarations, hosted tools and spoofed `_customToolNames`/`_toolNameMap`/`_namespaceToolMap` keys are ignored; conflicting or unmatched named choices answer `400 invalid responses request: …` instead of reaching a Chat upstream unflattened.\n**The opencode-zen, Kimi and Muse chat lanes restore namespace tools for Responses clients.** When the executor converts a Responses body itself, the conversion metadata now reaches the response leg, so the client sees `{namespace, name, type: custom_tool_call}` instead of the flattened alias.\n**The Cloudflare relay worker no longer forwards caller fingerprint headers.** The generated worker drops `cf-*`, `x-forwarded-*` and hop-by-hop headers (`connection`, `transfer-encoding`, `te`, `trailer`, `upgrade`, `keep-alive`, `proxy-*`, `content-length`) instead of deleting only the three relay headers.\n**The Windows launcher survives an elevated tray process it cannot stop.** `scripts/start-nox9go.ps1` now warns and continues instead of aborting before the dashboard opens."
 }

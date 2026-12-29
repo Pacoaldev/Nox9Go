@@ -1,5 +1,5 @@
 # Changelog
-## [1.2.4] - Unreleased
+## [1.2.4] - 2026-12-29
 ### Fixes
 - **The Cloudflare relay worker no longer forwards caller fingerprint headers to upstream.** (`internal/handlers/media/deploy.go`, `internal/handlers/media/deploy_test.go`)
   - **Symptom** — the generated Cloudflare relay worker copied every inbound header into the upstream request, including `cf-*`, `x-forwarded-*`, `connection` and `transfer-encoding`, so upstreams saw the relay's own edge metadata and hop-by-hop headers.
