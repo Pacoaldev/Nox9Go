@@ -3,6 +3,7 @@ package media
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -149,3 +150,25 @@ func TestAwaitDenoRevisionReportsFailureNotTimeout(t *testing.T) {
 type pollErr struct{}
 
 func (*pollErr) Error() string { return "boom" }
+
+// TestCloudflareRelayStripsForwardedHeaders pins the relay worker's header
+// filter: the worker used to delete only x-relay-target, x-relay-path and
+// host, so edge and hop-by-hop headers reached the relay target.
+func TestCloudflareRelayStripsForwardedHeaders(t *testing.T) {
+	for _, want := range []string{
+		`"cf-"`,
+		`"x-forwarded-"`,
+		`"transfer-encoding"`,
+		`"connection"`,
+		`"keep-alive"`,
+		`"content-length"`,
+		`"proxy-authorization"`,
+		`"x-real-ip"`,
+		`"x-relay-target"`,
+		`"x-relay-path"`,
+	} {
+		if !strings.Contains(cloudflareRelayCode, want) {
+			t.Errorf("cloudflareRelayCode does not filter header %s", want)
+		}
+	}
+}
