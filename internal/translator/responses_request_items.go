@@ -21,9 +21,12 @@ type responsesRequestConv struct {
 	reasoning    string
 	reasoningEnc string
 
-	additionalTools  []map[string]any
 	customToolNames  map[string]bool
 	customToolNameIn []string
+
+	// namespaces is the per-request alias table: it maps a replayed call's
+	// namespace and name onto the flattened alias the declaration uses.
+	namespaces *responsesNamespaces
 }
 
 func newResponsesRequestConv() *responsesRequestConv {
@@ -82,8 +85,6 @@ func (c *responsesRequestConv) consumeItems(items []ResponsesInputItem) {
 			c.consumeToolCall(item, itemType)
 		case responsesItemFunctionCallOutput, responsesItemCustomToolCallOutput:
 			c.consumeToolResult(item)
-		case responsesItemAdditionalTools:
-			c.additionalTools = append(c.additionalTools, item.Tools...)
 		case responsesItemReasoning:
 			c.consumeReasoning(item)
 		}
@@ -123,15 +124,19 @@ func (c *responsesRequestConv) consumeToolCall(item ResponsesInputItem, itemType
 	if strings.TrimSpace(item.Name) == "" {
 		return
 	}
-	if itemType == responsesItemCustomToolCall {
-		c.markCustomTool(item.Name)
+	name := c.flattenToolName(item.Namespace, item.Name)
+	// A replayed custom call keeps the freeform shape unless this request
+	// declares the same tool as an ordinary function: the current declaration
+	// decides, never old history.
+	if itemType == responsesItemCustomToolCall && !c.namespaces.declaresFunction(name) {
+		c.markCustomTool(name)
 	}
 
 	call := map[string]any{
 		"id":   item.CallID,
 		"type": openaiBlockFunction,
 		"function": map[string]any{
-			"name":      item.Name,
+			"name":      name,
 			"arguments": toolCallArguments(item, itemType),
 		},
 	}
@@ -167,4 +172,13 @@ func (c *responsesRequestConv) markCustomTool(name string) {
 		c.customToolNames[name] = true
 		c.customToolNameIn = append(c.customToolNameIn, name)
 	}
+}
+
+// flattenToolName resolves a replayed call onto the alias its namespace
+// declaration uses, even when the declaration appears later in the request.
+func (c *responsesRequestConv) flattenToolName(namespace, name string) string {
+	if c.namespaces == nil {
+		return name
+	}
+	return c.namespaces.flattenName(namespace, name)
 }

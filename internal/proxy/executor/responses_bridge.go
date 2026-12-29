@@ -92,8 +92,26 @@ type ResponsesBridge struct {
 // tools so their call arguments replay as custom_tool_call_input rather than as
 // JSON arguments.
 func NewResponsesBridge(model string, customToolNames []string, write func([]byte) error) *ResponsesBridge {
+	return newResponsesBridge(model, customToolNames, nil, write)
+}
+
+// NewResponsesBridgeWithContext is NewResponsesBridge for a request whose
+// context carries the translator metadata of the client's Responses request:
+// the freeform custom tools and the flattened Codex namespace aliases, both of
+// which the replay has to restore before it classifies a tool call.
+func NewResponsesBridgeWithContext(ctx context.Context, write func([]byte) error) *ResponsesBridge {
+	return newResponsesBridge(
+		translator.RequestedModelFromContext(ctx),
+		translator.CustomToolNamesFrom(ctx),
+		translator.ResponsesToolNamespacesFrom(ctx),
+		write,
+	)
+}
+
+func newResponsesBridge(model string, customToolNames []string, namespaces translator.ResponsesToolNamespaces, write func([]byte) error) *ResponsesBridge {
 	state := translator.InitResponsesState(model, true)
 	state.SetCustomToolNames(customToolNames)
+	state.SetToolNamespaces(namespaces)
 	b := &ResponsesBridge{state: state, write: write}
 	newCompletionWatchdog(b)
 	return b
@@ -233,11 +251,7 @@ func StreamChatToResponses(ctx context.Context, w http.ResponseWriter, upstream 
 	defer hw.Close()
 	flusher := proxy.WriteSSEHeaders(hw)
 
-	bridge := NewResponsesBridge(
-		translator.RequestedModelFromContext(ctx),
-		translator.CustomToolNamesFrom(ctx),
-		responsesWriter(sseStreamOpts{TTFT: ttft, Buf: buf}, hw, flusher, startTime),
-	)
+	bridge := NewResponsesBridgeWithContext(ctx, responsesWriter(sseStreamOpts{TTFT: ttft, Buf: buf}, hw, flusher, startTime))
 	defer bridge.Close()
 
 	err := proxy.ScanStreamWithDeadline(ctx, upstream, PendingCompletionFlushTimeout, bridge.CompletionPending, bridge.Feed)
@@ -315,7 +329,7 @@ func passthroughResponses(w http.ResponseWriter, req *Request, upstream io.Reade
 // rejects is relayed unchanged rather than dropped: a body in the wrong shape
 // still lets the client report the failure, an empty 200 tells it nothing.
 func jsonResponseAsResponses(ctx context.Context, w http.ResponseWriter, body []byte) error {
-	converted, err := translator.ChatResponseToResponses(body)
+	converted, err := translator.ChatResponseToResponsesWithContext(ctx, body)
 	if err == nil {
 		if usage := translator.ParseResponseUsage(body); usage != nil {
 			translator.SetUsage(ctx, usage)

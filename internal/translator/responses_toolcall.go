@@ -8,7 +8,10 @@ import (
 // emitToolCall streams one tool-call fragment. Some OpenAI-compatible providers
 // split the call id and the function name across separate chunks, so the item is
 // only announced once both halves are known — deciding earlier would irreversibly
-// announce an `exec` call as a plain function call.
+// announce an `exec` call as a plain function call. When the request flattened
+// Codex namespace tools, name fragments are accumulated and the item is held
+// back until its arguments arrive, so a fragmented alias can finish before the
+// tool type is committed.
 func (s *ResponsesState) emitToolCall(out *[]ResponsesEvent, tc OpenAIToolCallStream) {
 	tcIdx := 0
 	if tc.Index != nil {
@@ -16,66 +19,77 @@ func (s *ResponsesState) emitToolCall(out *[]ResponsesEvent, tc OpenAIToolCallSt
 	}
 
 	var funcName string
+	var args string
 	if tc.Function != nil {
 		funcName = tc.Function.Name
+		args = tc.Function.Arguments
 	}
+	grouped := len(s.ToolNamespaces) > 0
 
-	if funcName != "" {
-		s.FuncNames[tcIdx] = funcName
+	if funcName != "" && !s.FuncItemAdded[tcIdx] {
+		if grouped {
+			s.FuncNames[tcIdx] += funcName
+		} else {
+			s.FuncNames[tcIdx] = funcName
+		}
 	}
 	if tc.ID != "" {
 		s.FuncCallIDs[tcIdx] = tc.ID
 	}
 
-	callID := s.FuncCallIDs[tcIdx]
-	if !s.FuncItemAdded[tcIdx] && callID != "" && s.FuncNames[tcIdx] != "" {
-		s.FuncItemAdded[tcIdx] = true
-		custom := s.isCustomTool(s.FuncNames[tcIdx])
-
-		item := map[string]any{
-			"id":      s.toolItemID(custom, callID),
-			"type":    toolItemType(custom),
-			"call_id": callID,
-			"name":    s.FuncNames[tcIdx],
-		}
-		// A custom tool takes freeform input, a function call takes JSON.
-		if custom {
-			item["input"] = ""
-		} else {
-			item["arguments"] = ""
-		}
-
-		s.emit(out, "response.output_item.added", map[string]any{
-			"type":         "response.output_item.added",
-			"output_index": tcIdx,
-			"item":         item,
-		})
+	// Allow a fragmented alias to finish before committing to a tool type.
+	if !grouped || args != "" || s.FuncArgsBuf[tcIdx] != "" {
+		s.startToolCall(out, tcIdx)
 	}
 
 	if _, ok := s.FuncArgsBuf[tcIdx]; !ok {
 		s.FuncArgsBuf[tcIdx] = ""
 	}
-
-	if tc.Function == nil || tc.Function.Arguments == "" {
+	if args == "" {
 		return
 	}
 
 	refCallID := s.FuncCallIDs[tcIdx]
-	if refCallID == "" {
-		refCallID = tc.ID
-	}
 	if s.FuncItemAdded[tcIdx] && refCallID != "" && !s.isCustomTool(s.FuncNames[tcIdx]) {
 		s.emit(out, "response.function_call_arguments.delta", map[string]any{
 			"type":         "response.function_call_arguments.delta",
 			"item_id":      fmt.Sprintf("%s_%s", responsesPrefixFunctionCall, refCallID),
 			"output_index": tcIdx,
-			"delta":        tc.Function.Arguments,
+			"delta":        args,
 		})
 	}
 	// Custom tool input is emitted once at close, after the Chat JSON wrapper can
 	// be unwrapped. Streaming the raw fragments would expose {"input":"..."}
 	// instead of the freeform program the client expects.
-	s.FuncArgsBuf[tcIdx] += tc.Function.Arguments
+	s.FuncArgsBuf[tcIdx] += args
+}
+
+// startToolCall announces the tool item once its name and call id are known.
+// A fragmented alias is only complete when its arguments start arriving, so
+// that is when the caller lets the item through.
+func (s *ResponsesState) startToolCall(out *[]ResponsesEvent, idx int) {
+	callID := s.FuncCallIDs[idx]
+	name := s.FuncNames[idx]
+	if s.FuncItemAdded[idx] || callID == "" || name == "" {
+		return
+	}
+	item := s.toolCallItem(callID, name, "")
+	s.FuncItemAdded[idx] = true
+	s.emit(out, "response.output_item.added", map[string]any{
+		"type":         "response.output_item.added",
+		"output_index": idx,
+		"item":         item,
+	})
+	// Arguments that arrived before the item could be announced still have to
+	// reach the client.
+	if buffered := s.FuncArgsBuf[idx]; buffered != "" && !s.isCustomTool(name) {
+		s.emit(out, "response.function_call_arguments.delta", map[string]any{
+			"type":         "response.function_call_arguments.delta",
+			"item_id":      fmt.Sprintf("%s_%s", responsesPrefixFunctionCall, callID),
+			"output_index": idx,
+			"delta":        buffered,
+		})
+	}
 }
 
 // closeToolCall finalizes one tool call, defaulting to an empty argument object
@@ -85,15 +99,16 @@ func (s *ResponsesState) closeToolCall(out *[]ResponsesEvent, idx int) {
 	if callID == "" || s.FuncItemDone[idx] {
 		return
 	}
+	s.startToolCall(out, idx)
 
 	args := s.FuncArgsBuf[idx]
 	if args == "" {
 		args = "{}"
 	}
-	custom := s.isCustomTool(s.FuncNames[idx])
+	item := s.toolCallItem(callID, s.FuncNames[idx], args)
 
-	if custom {
-		input := extractCustomToolInput(args)
+	if s.isCustomTool(s.FuncNames[idx]) {
+		input, _ := item["input"].(string)
 		s.emit(out, "response.custom_tool_call_input.delta", map[string]any{
 			"type":         "response.custom_tool_call_input.delta",
 			"item_id":      fmt.Sprintf("%s_%s", responsesPrefixCustomTool, callID),
@@ -113,18 +128,6 @@ func (s *ResponsesState) closeToolCall(out *[]ResponsesEvent, idx int) {
 			"output_index": idx,
 			"arguments":    args,
 		})
-	}
-
-	item := map[string]any{
-		"id":      s.toolItemID(custom, callID),
-		"type":    toolItemType(custom),
-		"call_id": callID,
-		"name":    s.FuncNames[idx],
-	}
-	if custom {
-		item["input"] = extractCustomToolInput(args)
-	} else {
-		item["arguments"] = args
 	}
 
 	s.emit(out, "response.output_item.done", map[string]any{

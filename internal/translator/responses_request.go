@@ -54,6 +54,9 @@ type ResponsesInputItem struct {
 	Summary          []ResponsesSummary `json:"summary"`
 	EncryptedContent string             `json:"encrypted_content"`
 	Tools            []map[string]any   `json:"tools"`
+	// Namespace is the Codex namespace group a replayed tool call was declared
+	// in. It only addresses the alias table of this request.
+	Namespace string `json:"namespace"`
 }
 
 // ResponsesRequestResult is the outcome of converting a Responses request.
@@ -64,6 +67,11 @@ type ResponsesRequestResult struct {
 	// CustomToolNames lists the tools declared as freeform custom tools, so the
 	// response conversion emits custom_tool_call_input rather than JSON args.
 	CustomToolNames []string
+	// ToolNamespaces maps each flattened Codex namespace alias — and every
+	// unambiguous provider spelling of one — back onto the namespaced tool it
+	// stands for, so the response leg restores the client's declaration. It is
+	// request-local translator metadata, never a routing rule.
+	ToolNamespaces ResponsesToolNamespaces
 	// Converted reports whether the body was actually rewritten. When false the
 	// upstream speaks Responses natively and must not receive a Chat body.
 	Converted bool
@@ -78,6 +86,12 @@ func ResponsesToChatRequest(body []byte) (*ResponsesRequestResult, error) {
 		return nil, fmt.Errorf("translator.ResponsesToChatRequest: %w", err)
 	}
 
+	// Only the translator may populate these request-local lookups: a
+	// client-supplied copy is dropped rather than trusted.
+	for _, key := range []string{"_customToolNames", "_toolNameMap", "_namespaceToolMap"} {
+		delete(envelope, key)
+	}
+
 	rawInput, ok := envelope[responsesEnvelopeKeyInput]
 	if !ok || rawInput == nil {
 		return &ResponsesRequestResult{Body: body}, nil
@@ -88,7 +102,15 @@ func ResponsesToChatRequest(body []byte) (*ResponsesRequestResult, error) {
 		return &ResponsesRequestResult{Body: body}, nil
 	}
 
+	// Tool declarations are resolved before the item walk so a replayed call or
+	// a named tool_choice names the same alias even ahead of the declaration.
+	namespaces, flattened, toolChoice, err := prepareRequestTools(envelope, items)
+	if err != nil {
+		return nil, fmt.Errorf("translator.ResponsesToChatRequest: %w", err)
+	}
+
 	conv := newResponsesRequestConv()
+	conv.namespaces = namespaces
 	if instructions, ok := envelope[responsesEnvelopeKeyInstructions]; ok && instructions != "" {
 		conv.messages = append(conv.messages, map[string]any{
 			"role":    roleSystem,
@@ -100,7 +122,10 @@ func ResponsesToChatRequest(body []byte) (*ResponsesRequestResult, error) {
 	conv.flushAssistant()
 	conv.flushToolResults()
 
-	conv.applyTools(envelope)
+	conv.applyTools(envelope, flattened)
+	if toolChoice != nil {
+		envelope["tool_choice"] = toolChoice
+	}
 	stripResponsesOnlyFields(envelope)
 
 	envelope["messages"] = conv.messages
@@ -114,8 +139,55 @@ func ResponsesToChatRequest(body []byte) (*ResponsesRequestResult, error) {
 	return &ResponsesRequestResult{
 		Body:            out,
 		CustomToolNames: conv.customToolNameIn,
+		ToolNamespaces:  namespaces.identities,
 		Converted:       true,
 	}, nil
+}
+
+// prepareRequestTools flattens every namespace declaration of a request — from
+// the top-level tools array and from any additional_tools item — into plain
+// declarations, and rewrites a named tool_choice onto the same aliases.
+func prepareRequestTools(envelope map[string]any, items []ResponsesInputItem) (*responsesNamespaces, []map[string]any, map[string]any, error) {
+	ns := newResponsesNamespaces()
+	declared := collectDeclaredTools(envelope, items)
+	ns.hasDeclared = len(declared) > 0
+	for _, tool := range declared {
+		if toolType, _ := tool["type"].(string); toolType == responsesToolTypeNamespace {
+			continue
+		}
+		if name := declaredToolName(tool); validResponsesToolName(name) {
+			ns.reserved[name] = true
+		}
+	}
+
+	flattened := make([]map[string]any, 0, len(declared))
+	for _, tool := range declared {
+		if toolType, _ := tool["type"].(string); toolType != responsesToolTypeNamespace {
+			flattened = append(flattened, tool)
+			continue
+		}
+		children, err := ns.flattenNamespaceGroup(tool)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		flattened = append(flattened, children...)
+	}
+	for _, tool := range flattened {
+		if toolType, _ := tool["type"].(string); toolType == responsesToolTypeCustom {
+			continue
+		}
+		if name := declaredToolName(tool); validResponsesToolName(name) {
+			ns.functions[name] = true
+		}
+	}
+	ns.acceptSpellings()
+
+	choice, _ := envelope["tool_choice"].(map[string]any)
+	toolChoice, err := ns.rewriteToolChoice(choice)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return ns, flattened, toolChoice, nil
 }
 
 // normalizeResponsesInput coerces the many shapes `input` may take into an item

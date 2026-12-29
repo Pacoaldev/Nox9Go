@@ -4,25 +4,16 @@ import (
 	"strings"
 )
 
-// applyTools rewrites the Responses tool declarations into Chat function
-// declarations, plus any additional_tools the input carried.
-func (c *responsesRequestConv) applyTools(envelope map[string]any) {
-	declared, _ := envelope["tools"].([]any)
-	all := make([]any, 0, len(declared)+len(c.additionalTools))
-	all = append(all, declared...)
-	for _, t := range c.additionalTools {
-		all = append(all, t)
-	}
-	if len(all) == 0 {
+// applyTools rewrites the declared Responses tools into Chat function
+// declarations. The list already carries flattened namespace children, so this
+// only shapes them and marks the freeform custom tools.
+func (c *responsesRequestConv) applyTools(envelope map[string]any, declared []map[string]any) {
+	if len(declared) == 0 {
 		return
 	}
 
-	converted := make([]any, 0, len(all))
-	for _, raw := range all {
-		tool, ok := raw.(map[string]any)
-		if !ok {
-			continue
-		}
+	converted := make([]any, 0, len(declared))
+	for _, tool := range declared {
 		if decl := convertResponsesTool(tool, c); decl != nil {
 			converted = append(converted, decl)
 		}
@@ -35,6 +26,9 @@ func (c *responsesRequestConv) applyTools(envelope map[string]any) {
 // be expressed as a function. Sending those through reaches providers such as
 // Gemini, which validate function names strictly.
 func convertResponsesTool(tool map[string]any, c *responsesRequestConv) map[string]any {
+	if toolType, _ := tool["type"].(string); toolType != "" && toolType != openaiBlockFunction && toolType != responsesToolTypeCustom {
+		return nil
+	}
 	// Already in Chat Completions form: { type:"function", function:{...} }.
 	if _, ok := tool["function"]; ok {
 		return tool

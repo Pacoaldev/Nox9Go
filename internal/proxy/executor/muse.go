@@ -107,7 +107,8 @@ func forwardMuseChat(w http.ResponseWriter, req *Request) error {
 		if err != nil {
 			return fmt.Errorf("ForwardMuse chat lane conversion: %w", err)
 		}
-		body = converted
+		body = converted.Body
+		zenLaneContext(req, converted)
 	}
 	cfg := museConfig(req, museChatPath)
 	resp, err := proxy.ForwardOpenAI(reqCtx(req), req.Client, &cfg, req.APIKey, body, req.IsStream)

@@ -99,6 +99,12 @@ type ResponsesState struct {
 
 	CustomToolNames map[string]bool
 
+	// ToolNamespaces maps each flattened Codex namespace alias — and every
+	// unambiguous provider spelling of it — onto the namespaced tool the client
+	// declared, so a replayed call is restored and classified before it reaches
+	// the client. Request-local translator metadata only.
+	ToolNamespaces ResponsesToolNamespaces
+
 	Usage *ResponsesUsage
 
 	CompletedOutputItems map[int]map[string]any
@@ -126,6 +132,7 @@ func InitResponsesState(model string, flushReachesUs bool) *ResponsesState {
 		FuncArgsDone:         make(map[int]bool),
 		FuncItemDone:         make(map[int]bool),
 		CustomToolNames:      make(map[string]bool),
+		ToolNamespaces:       ResponsesToolNamespaces{},
 		CompletedOutputItems: make(map[int]map[string]any),
 	}
 }
@@ -153,7 +160,44 @@ func (s *ResponsesState) SetCustomToolNames(names []string) {
 }
 
 func (s *ResponsesState) isCustomTool(name string) bool {
+	if identity, ok := s.ToolNamespaces[name]; ok {
+		return identity.Custom
+	}
 	return name != "" && s.CustomToolNames[name]
+}
+
+// SetToolNamespaces installs the flattened Codex namespace aliases of the
+// request, so a call the provider echoes as an alias is restored to the tool
+// the client declared before it is classified.
+func (s *ResponsesState) SetToolNamespaces(namespaces ResponsesToolNamespaces) {
+	if len(namespaces) == 0 {
+		return
+	}
+	s.ToolNamespaces = namespaces
+}
+
+// toolCallItem builds the Responses output item for one tool call, restoring a
+// flattened namespace alias — and its namespace — before the item is classified
+// as a custom or a function call. args is the raw Chat arguments payload, which
+// travels untouched for a function call.
+func (s *ResponsesState) toolCallItem(callID, name, args string) map[string]any {
+	custom := s.isCustomTool(name)
+	item := map[string]any{
+		"id":      s.toolItemID(custom, callID),
+		"type":    toolItemType(custom),
+		"call_id": callID,
+		"name":    name,
+	}
+	if identity, ok := s.ToolNamespaces[name]; ok {
+		item["name"] = identity.Name
+		item["namespace"] = identity.Namespace
+	}
+	if custom {
+		item["input"] = extractCustomToolInput(args)
+	} else {
+		item["arguments"] = args
+	}
+	return item
 }
 
 // recordCompletedOutputItem remembers a finished item for response.completed.

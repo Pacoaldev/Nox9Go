@@ -425,3 +425,34 @@ func TestHandleGeminiStream_ResponsesClient(t *testing.T) {
 		t.Errorf("answer text did not survive the two hops:\n%s", out)
 	}
 }
+
+// TestHandleResponses_NamespaceToolChoiceRejected is the end-to-end S7 guard: a
+// named tool_choice that matches no declared tool is rejected at the gateway
+// with 400 and never relayed to a Chat upstream.
+func TestHandleResponses_NamespaceToolChoiceRejected(t *testing.T) {
+	capture := &upstreamCapture{}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		capture.record(raw)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"ok"}}]}`))
+	}))
+	defer upstream.Close()
+
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+	seedConnDB(t, database, "bn", "conn-responses-ns", "sk-ns", upstream.URL)
+	handler := NewChatHandler(db.NewRepo(database))
+
+	payload := `{"model":"bn/claude-sonnet-4.5","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}],"tools":[{"type":"namespace","name":"functions","tools":[{"type":"function","name":"exec","parameters":{"type":"object","properties":{}}}]}],"tool_choice":{"type":"function","namespace":"functions","name":"spawn_agent"},"stream":false}`
+	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(payload))
+	rec := httptest.NewRecorder()
+	handler.HandleResponses(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected HTTP 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if got := capture.got(); got != "" {
+		t.Errorf("rejected request still reached upstream: %s", got)
+	}
+}

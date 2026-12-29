@@ -534,3 +534,60 @@ func TestForwardZenMessages_FreeLaneTakesTheStealthForwarder(t *testing.T) {
 		}
 	}
 }
+
+// A Responses client whose namespace tools this executor flattens itself must
+// get the original namespace and name back: the conversion metadata has to
+// reach the response leg, not just the rewritten body.
+func TestForwardOpencodeZen_ChatLaneRestoresNamespaceTools(t *testing.T) {
+	const payload = `{"model":"deepseek-v4-pro","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}],"tools":[{"type":"namespace","name":"functions","tools":[{"type":"custom","name":"exec","format":{"type":"grammar","syntax":"lark","definition":"start: /.+/"}}]}],"stream":true}`
+	converted, err := translator.ResponsesToChatRequest([]byte(payload))
+	if err != nil {
+		t.Fatalf("ResponsesToChatRequest: %v", err)
+	}
+	var chatBody struct {
+		Tools []struct {
+			Function struct {
+				Name string `json:"name"`
+			} `json:"function"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(converted.Body, &chatBody); err != nil || len(chatBody.Tools) == 0 {
+		t.Fatalf("flattened chat body has no tool: %v %s", err, converted.Body)
+	}
+	alias := chatBody.Tools[0].Function.Name
+
+	probe := newZenProbe(t, func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		call, _ := json.Marshal(map[string]any{
+			"id": "c1", "object": "chat.completion.chunk",
+			"choices": []any{map[string]any{"index": 0, "delta": map[string]any{
+				"tool_calls": []any{map[string]any{"index": 0, "id": "call_1", "type": "function",
+					"function": map[string]any{"name": alias, "arguments": `{"input":"text(1);"}`}}},
+			}}},
+		})
+		done, _ := json.Marshal(map[string]any{
+			"choices": []any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": "tool_calls"}},
+		})
+		_, _ = w.Write([]byte("data: " + string(call) + "\n\ndata: " + string(done) + "\n\ndata: [DONE]\n\n"))
+	})
+	rec := httptest.NewRecorder()
+	ctx := translator.WithResponsesBridge(translator.WithClientFormat(context.Background(), translator.ClientFormatResponses))
+	req := &Request{
+		Ctx:      ctx,
+		Client:   probe.server.Client(),
+		Config:   zenConfig(probe),
+		APIKey:   "sk-zen",
+		Body:     []byte(payload),
+		IsStream: true,
+	}
+	if err := ForwardOpencodeZen(rec, req); err != nil {
+		t.Fatalf("ForwardOpencodeZen: %v", err)
+	}
+	out := rec.Body.String()
+	if !strings.Contains(out, `"namespace":"functions"`) || !strings.Contains(out, `"name":"exec"`) {
+		t.Errorf("namespace tool identity was not restored: %s", out)
+	}
+	if !strings.Contains(out, `"type":"custom_tool_call"`) {
+		t.Errorf("custom tool classification was lost: %s", out)
+	}
+}

@@ -87,3 +87,44 @@ func CustomToolNamesFrom(ctx context.Context) []string {
 	}
 	return nil
 }
+
+// toolNamespacesCtxKey carries the flattened Codex namespace alias table of a
+// Responses request, so the response leg can restore the namespace and name the
+// client declared before it classifies the tool.
+type toolNamespacesCtxKey struct{}
+
+// WithResponsesToolNamespaces records the flattened namespace aliases of a
+// Responses request.
+func WithResponsesToolNamespaces(ctx context.Context, namespaces ResponsesToolNamespaces) context.Context {
+	if len(namespaces) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, toolNamespacesCtxKey{}, namespaces)
+}
+
+// ResponsesToolNamespacesFrom reports the flattened namespace aliases of a
+// Responses request, with every provider-side rename folded in so a name the
+// provider echoes back resolves to the same identity.
+func ResponsesToolNamespacesFrom(ctx context.Context) ResponsesToolNamespaces {
+	if ctx == nil {
+		return nil
+	}
+	stored, _ := ctx.Value(toolNamespacesCtxKey{}).(ResponsesToolNamespaces)
+	if len(stored) == 0 {
+		return nil
+	}
+	renames := ToolNameMapFromContext(ctx)
+	if len(renames) == 0 {
+		return stored
+	}
+	merged := make(ResponsesToolNamespaces, len(stored)+len(renames))
+	for name, identity := range stored {
+		merged[name] = identity
+	}
+	for sent, original := range renames {
+		if identity, ok := stored[original]; ok {
+			merged[sent] = identity
+		}
+	}
+	return merged
+}

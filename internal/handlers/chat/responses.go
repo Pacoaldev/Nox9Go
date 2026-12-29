@@ -37,9 +37,8 @@ func forwardEndpoint(ctx context.Context, claudeClient string) string {
 // frames to it instead of writing them raw, so a /v1/responses client is served
 // correctly no matter which translation produced the Chat shape.
 func newResponsesBridge(ctx context.Context, hw *internalproxy.HeartbeatWriter, flusher http.Flusher, metrics *streamMetrics, start time.Time) *executor.ResponsesBridge {
-	return executor.NewResponsesBridge(
-		translator.RequestedModelFromContext(ctx),
-		translator.CustomToolNamesFrom(ctx),
+	return executor.NewResponsesBridgeWithContext(
+		ctx,
 		func(frame []byte) error {
 			if metrics != nil {
 				if metrics.TTFT == 0 {
@@ -101,7 +100,12 @@ func (h *ChatHandler) HandleResponses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := h.newResponsesContext(r, reqBody.Model, modelInfo, &body)
+	ctx, convErr := h.newResponsesContext(r, reqBody.Model, modelInfo, &body)
+	if convErr != nil {
+		log.Error("chat", "responses request conversion failed", "error", convErr)
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid responses request: "+convErr.Error())
+		return
+	}
 	// X-9Router-Token-Saver: off|0|false|bypass opts the whole request out of
 	// every token saver; the flag travels on ctx to applyTokenSavers.
 	if isTokenSaverBypassValue(r.Header.Get("X-9Router-Token-Saver")) {
@@ -157,7 +161,7 @@ func (h *ChatHandler) HandleResponses(w http.ResponseWriter, r *http.Request) {
 // cannot travel back to Responses. When the upstream speaks Responses natively
 // nothing is touched at all: upstream makes the same call by skipping
 // translation when the source format already equals the target format.
-func (h *ChatHandler) newResponsesContext(r *http.Request, requestedModel string, modelInfo *ModelInfo, body *[]byte) context.Context {
+func (h *ChatHandler) newResponsesContext(r *http.Request, requestedModel string, modelInfo *ModelInfo, body *[]byte) (context.Context, error) {
 	ctx := handlerutil.WithSessionID(r.Context(), handlerutil.ExtractSessionID(r))
 	// Provider-scope limit state, installed where the request's context is built
 	// so every candidate this request tries shares one memory of which providers
@@ -171,20 +175,20 @@ func (h *ChatHandler) newResponsesContext(r *http.Request, requestedModel string
 	providerCfg, err := h.getProviderConfig(modelInfo.Provider, nil)
 	if err == nil && executor.UpstreamSpeaksResponses(modelInfo.Provider, modelInfo.Model, providerCfg) {
 		log.Debug("chat", "responses passthrough", "provider", modelInfo.Provider, "model", modelInfo.Model)
-		return ctx
+		return ctx, nil
 	}
 
 	converted, err := translator.ResponsesToChatRequest(*body)
 	if err != nil {
-		log.Error("chat", "responses request conversion failed", "error", err)
-		return ctx
+		return ctx, err
 	}
 	if !converted.Converted {
-		return ctx
+		return ctx, nil
 	}
 	*body = converted.Body
 	ctx = translator.WithCustomToolNames(ctx, converted.CustomToolNames)
-	return translator.WithResponsesBridge(ctx)
+	ctx = translator.WithResponsesToolNamespaces(ctx, converted.ToolNamespaces)
+	return translator.WithResponsesBridge(ctx), nil
 }
 
 // handleResponsesSingleModel forwards a prepared Responses request for a single

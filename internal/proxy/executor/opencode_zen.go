@@ -137,12 +137,28 @@ func ForwardOpencodeZen(w http.ResponseWriter, req *Request) error {
 // zenChatLaneBody converts a Responses payload for a model the /responses lane
 // does not serve. Without it the Messages and Chat endpoints reject the
 // unknown "input" key.
-func zenChatLaneBody(body []byte) ([]byte, error) {
+func zenChatLaneBody(body []byte) (*translator.ResponsesRequestResult, error) {
 	converted, err := translator.ResponsesToChatRequest(body)
 	if err != nil {
 		return nil, err
 	}
-	return converted.Body, nil
+	return converted, nil
+}
+
+// zenLaneContext installs the conversion metadata on the request context so the
+// response leg can restore namespace tool identities and custom tool
+// classification for a body this executor converted itself. Empty metadata
+// leaves the context alone: the handler may already have converted the body
+// and put the real table there.
+func zenLaneContext(req *Request, converted *translator.ResponsesRequestResult) {
+	ctx := reqCtx(req)
+	if len(converted.CustomToolNames) > 0 {
+		ctx = translator.WithCustomToolNames(ctx, converted.CustomToolNames)
+	}
+	if len(converted.ToolNamespaces) > 0 {
+		ctx = translator.WithResponsesToolNamespaces(ctx, converted.ToolNamespaces)
+	}
+	req.Ctx = ctx
 }
 
 // zenShapedBody applies the tool-name shaping the request's destination gate
@@ -261,7 +277,8 @@ func forwardZenChat(w http.ResponseWriter, req *Request, cleanModel, sourceForma
 		if err != nil {
 			return fmt.Errorf("ForwardOpencodeZen chat lane conversion: %w", err)
 		}
-		body = converted
+		body = converted.Body
+		zenLaneContext(req, converted)
 	}
 	body = InjectReasoningContent(body, "opencode-zen")
 	// Keyed /zen/v1 requests for free-tier ids 403 ("free tier can only be
@@ -409,7 +426,8 @@ func forwardZenMessages(w http.ResponseWriter, req *Request, cleanModel string, 
 		if err != nil {
 			return fmt.Errorf("ForwardOpencodeZen messages lane conversion: %w", err)
 		}
-		body = EnsureClaudeMessagesFor(converted, "opencode-zen", cleanModel)
+		body = EnsureClaudeMessagesFor(converted.Body, "opencode-zen", cleanModel)
+		zenLaneContext(req, converted)
 	default:
 		body = EnsureClaudeMessagesFor(body, "opencode-zen", cleanModel)
 	}

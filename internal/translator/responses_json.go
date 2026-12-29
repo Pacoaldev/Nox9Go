@@ -1,6 +1,7 @@
 package translator
 
 import (
+	"context"
 	json "encoding/json/v2"
 	"fmt"
 )
@@ -16,12 +17,23 @@ import (
 // shapes, their ordering and the usage details are then identical on both paths
 // by construction, and a client that reads the streaming events reads this too.
 func ChatResponseToResponses(body []byte) ([]byte, error) {
+	return ChatResponseToResponsesWithContext(context.Background(), body)
+}
+
+// ChatResponseToResponsesWithContext is ChatResponseToResponses for a Responses
+// client whose request declared freeform custom tools or Codex namespace tools:
+// the aliases and custom shapes recorded on ctx are restored before a call is
+// classified, so a non-streaming answer carries the same items the streaming
+// bridge emits.
+func ChatResponseToResponsesWithContext(ctx context.Context, body []byte) ([]byte, error) {
 	var chat OpenAIResponse
 	if err := json.Unmarshal(body, &chat); err != nil {
 		return nil, fmt.Errorf("translator.ChatResponseToResponses: %w", err)
 	}
 
 	state := InitResponsesState(chat.Model, false)
+	state.SetCustomToolNames(CustomToolNamesFrom(ctx))
+	state.SetToolNamespaces(ResponsesToolNamespacesFrom(ctx))
 	events := TranslateOpenAIToResponses(syntheticChunk(&chat), state)
 	events = append(events, FlushResponses(state)...)
 

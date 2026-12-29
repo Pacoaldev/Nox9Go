@@ -109,7 +109,8 @@ func forwardKimiChat(w http.ResponseWriter, req *Request) error {
 		if err != nil {
 			return fmt.Errorf("ForwardKimi chat lane conversion: %w", err)
 		}
-		body = converted
+		body = converted.Body
+		zenLaneContext(req, converted)
 	}
 	cfg := kimiConfig(req, kimiChatPath)
 	resp, err := proxy.ForwardOpenAI(reqCtx(req), req.Client, &cfg, req.APIKey, body, req.IsStream)

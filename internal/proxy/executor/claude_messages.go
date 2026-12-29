@@ -79,9 +79,8 @@ func handleClaudeMessagesStream(w http.ResponseWriter, req *Request, upstream io
 		if startTime.IsZero() {
 			startTime = time.Now()
 		}
-		bridge = NewResponsesBridge(
-			translator.RequestedModelFromContext(req.Ctx),
-			translator.CustomToolNamesFrom(req.Ctx),
+		bridge = NewResponsesBridgeWithContext(
+			req.Ctx,
 			responsesWriter(sseStreamOpts{TTFT: req.TTFT, Buf: req.ResponseBuf}, hw, flusher, startTime),
 		)
 	}
